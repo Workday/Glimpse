@@ -1104,7 +1104,7 @@ export default function Basic({ label = 'Sandbox Edited' }: { label?: string }) 
 }
 `
 			const editResult = await evalAsync(
-				`window.$glimpse.edit(${JSON.stringify(editedTsx)}, { css: '.sandbox-badge { color: rgb(220, 20, 60); }' })`,
+				`window.$glimpse.edit(${JSON.stringify(editedTsx)}, { example: ${JSON.stringify(BUTTON)}, css: '.sandbox-badge { color: rgb(220, 20, 60); }' })`,
 			)
 			expect(editResult).toMatchObject({
 				example: BUTTON,

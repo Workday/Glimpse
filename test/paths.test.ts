@@ -71,18 +71,21 @@ describe('path containment', () => {
 		await expect(readFileInside(root, path.join(root, 'small.txt'))).resolves.toBe('changed')
 	})
 
-	it('rejects FIFOs immediately without blocking', async () => {
-		const root = await createProject({ 'real/file.txt': 'ok' })
-		const fifo = path.join(root, 'pipe.txt')
-		await run('mkfifo', [fifo])
-		await expect(readRegularFile(fifo)).resolves.toBeNull()
-		await expect(readRegularFileInside(root, fifo)).resolves.toBeNull()
-		await expect(openRegularFileInside(root, fifo)).resolves.toBeNull()
-		await expect(readFileInside(root, fifo)).rejects.toThrow(/Not a file/)
-		await expect(readRegularFileInside(root, path.join(root, 'real/file.txt'))).resolves.toEqual(
-			Buffer.from('ok'),
-		)
-	})
+	it.skipIf(process.platform === 'win32')(
+		'rejects FIFOs immediately without blocking',
+		async () => {
+			const root = await createProject({ 'real/file.txt': 'ok' })
+			const fifo = path.join(root, 'pipe.txt')
+			await run('mkfifo', [fifo])
+			await expect(readRegularFile(fifo)).resolves.toBeNull()
+			await expect(readRegularFileInside(root, fifo)).resolves.toBeNull()
+			await expect(openRegularFileInside(root, fifo)).resolves.toBeNull()
+			await expect(readFileInside(root, fifo)).rejects.toThrow(/Not a file/)
+			await expect(readRegularFileInside(root, path.join(root, 'real/file.txt'))).resolves.toEqual(
+				Buffer.from('ok'),
+			)
+		},
+	)
 
 	it('aborts atomic writes before rename, cleans up temp files, and supports long filenames', async () => {
 		const root = await createProject({})

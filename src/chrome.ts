@@ -87,6 +87,7 @@ const PLATFORM_BINARIES: Partial<Record<NodeJS.Platform, string[]>> = {
 	],
 }
 const PATH_NAMES = ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']
+const WINDOWS_EXECUTABLE = /\.(?:exe|com)$/i
 
 export function chromeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 	return Object.fromEntries(
@@ -95,6 +96,7 @@ export function chromeEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 async function isExecutable(file: string): Promise<boolean> {
+	if (!POSIX && !WINDOWS_EXECUTABLE.test(file)) return false
 	try {
 		if (!(await stat(file)).isFile()) return false
 		await access(file, constants.X_OK)
