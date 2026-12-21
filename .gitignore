@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.glimpse-cache/
+.glimpse-snapshots/
+.tmp/
+glimpse-dist/
+site-dist/
+demo/glimpse-dist/
+demo/.glimpse-cache/
+*.tgz
+.DS_Store
+Thumbs.db

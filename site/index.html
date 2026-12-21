@@ -1,0 +1,1981 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta
+			name="description"
+			content="Try Glimpse’s interactive component workbench, compare visual changes, and build your first docs site from Markdown."
+		/>
+		<link
+			rel="icon"
+			href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cg transform='rotate(38 18 18)' stroke='%23ed5923' stroke-width='2.5' fill='none'%3E%3Cellipse cx='12' cy='18' rx='7.5' ry='14'/%3E%3Cellipse cx='18' cy='18' rx='7.5' ry='14'/%3E%3Cellipse cx='24' cy='18' rx='7.5' ry='14'/%3E%3C/g%3E%3C/svg%3E"
+		/>
+		<title>Glimpse — Component docs, in focus.</title>
+		<style>
+			*,
+			:before,
+			:after {
+				box-sizing: border-box;
+			}
+			:root {
+				color-scheme: light;
+				--paper: #fbfaf7;
+				--ink: #1a1915;
+				--sub: #524f48;
+				--soft: #f1efe9;
+				--surface: #fff;
+				--rule: #dedcd3;
+				--hot: #b63908;
+				--ok: #137047;
+				--curve: 9px;
+				--fire: #ed5923;
+				--mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+				--gap: clamp(16px, 3.7vw, 42px);
+				background: var(--paper);
+				color: var(--ink);
+				font:
+					400 15px/1.5 -apple-system,
+					BlinkMacSystemFont,
+					'Segoe UI',
+					system-ui,
+					sans-serif;
+				-webkit-font-smoothing: antialiased;
+			}
+			:root[data-theme='dark'] {
+				color-scheme: dark;
+				--paper: #10100f;
+				--ink: #f2efe8;
+				--sub: #c1bdb4;
+				--soft: #242420;
+				--surface: #191917;
+				--rule: #363530;
+				--hot: #ff9061;
+				--ok: #62d798;
+			}
+			body {
+				margin: 0;
+			}
+			.wrap {
+				max-width: 1040px;
+				margin-inline: auto;
+				padding-inline: var(--gap);
+			}
+			h1,
+			h2,
+			h3,
+			p,
+			figure,
+			pre {
+				margin: 0;
+			}
+			svg {
+				display: block;
+				flex: none;
+			}
+			.ic {
+				width: 17px;
+				height: 17px;
+				fill: none;
+				stroke: currentColor;
+				stroke-width: 1.65;
+				stroke-linecap: round;
+				stroke-linejoin: round;
+			}
+			[hidden] {
+				display: none !important;
+			}
+			a {
+				text-decoration: none;
+				color: inherit;
+			}
+			button,
+			input,
+			select {
+				font: inherit;
+				color: inherit;
+				min-width: 0;
+			}
+			button,
+			select {
+				cursor: pointer;
+			}
+			button {
+				border: 0;
+				padding: 0;
+				background: none;
+			}
+			button,
+			a {
+				transition:
+					color 0.16s,
+					background 0.16s,
+					transform 0.16s,
+					box-shadow 0.16s;
+			}
+			button:active {
+				transform: translateY(1px);
+			}
+			:focus-visible {
+				outline: 2px solid var(--fire);
+				outline-offset: 3px;
+			}
+			code,
+			pre,
+			.mono {
+				font-family: var(--mono);
+			}
+			.row,
+			.brand,
+			.tool,
+			.install,
+			.frameworks,
+			.fw,
+			.tag,
+			.copy,
+			.pill {
+				display: flex;
+				align-items: center;
+			}
+			.row {
+				justify-content: space-between;
+				gap: 10px;
+			}
+			.mast {
+				min-height: 72px;
+				border-bottom: 1px solid var(--rule);
+			}
+			.brand {
+				gap: 9px;
+				font-size: 21px;
+				font-weight: 700;
+				letter-spacing: -0.05em;
+			}
+			.mark {
+				width: 32px;
+				height: 32px;
+				color: var(--fire);
+			}
+
+			footer a:hover,
+			.links a:hover {
+				color: var(--hot);
+				text-decoration: underline;
+				text-underline-offset: 4px;
+			}
+			#pageTheme {
+				display: flex;
+				align-items: center;
+				justify-content: center;
+				gap: 6px;
+				min-width: 78px;
+				height: 36px;
+				background: var(--surface);
+				border: 1px solid var(--rule);
+				border-radius: 18px;
+				color: var(--ink);
+				font-size: 13px;
+				font-weight: 550;
+			}
+			#pageTheme:hover {
+				background: var(--soft);
+			}
+			.links {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 8px 22px;
+				margin-top: 17px;
+				font-size: 14px;
+				font-weight: 600;
+			}
+			.links a:first-child {
+				color: var(--hot);
+			}
+			.hero {
+				position: relative;
+				isolation: isolate;
+				padding-block: clamp(42px, 6vw, 76px) clamp(34px, 5vw, 62px);
+			}
+			.hero h1 {
+				font-size: clamp(38px, 6.48vw, 73px);
+				letter-spacing: -0.066em;
+				line-height: 1.04;
+				font-weight: 630;
+				white-space: nowrap;
+			}
+			h1 em {
+				font:
+					italic 1.18em/0.94 'Iowan Old Style',
+					'Times New Roman',
+					serif;
+				letter-spacing: -0.062em;
+				color: var(--hot);
+			}
+			.hero p {
+				font-size: clamp(15px, 1.75vw, 19px);
+				color: var(--sub);
+				margin: 21px 0 24px;
+				max-width: min(55%, 470px);
+				line-height: 1.55;
+				letter-spacing: -0.016em;
+				text-wrap: pretty;
+			}
+			.hero strong {
+				font-weight: 610;
+				color: var(--ink);
+			}
+			.install {
+				max-width: 100%;
+				gap: 12px;
+				border-radius: var(--curve);
+				font-size: 13px;
+				padding: 0 14px;
+				height: 44px;
+				background: var(--ink);
+				color: var(--paper);
+				box-shadow:
+					0 2px 3px #18160918,
+					inset 0 1px #ffffff20;
+			}
+			.install:hover {
+				transform: translateY(-2px);
+				box-shadow: 0 5px 11px #18160924;
+			}
+			.install .ic {
+				margin-inline-start: 7px;
+				opacity: 0.8;
+				width: 16px;
+			}
+			.prompt {
+				color: var(--fire);
+				font: 600 14px var(--mono);
+			}
+			.art {
+				position: absolute;
+				width: 44%;
+				right: 0;
+				top: 50%;
+				translate: 0 -49%;
+				cursor: grab;
+				touch-action: pan-y pinch-zoom;
+				user-select: none;
+			}
+			.art:active {
+				cursor: grabbing;
+				transform: none;
+			}
+			.art:before {
+				content: '';
+				position: absolute;
+				inset: 0;
+				background:
+					radial-gradient(
+						circle at 50% 50%,
+						color-mix(in srgb, var(--fire) 12%, transparent),
+						transparent 68%
+					),
+					radial-gradient(color-mix(in srgb, var(--sub) 30%, transparent) 0.8px, transparent 1px)
+						center/14px 14px;
+				mask-image: radial-gradient(ellipse, #000 44%, transparent 73%);
+			}
+			.art svg {
+				width: 100%;
+				position: relative;
+				overflow: visible;
+			}
+			.registration {
+				stroke: var(--sub);
+				opacity: 0.6;
+				stroke-width: 1.2;
+			}
+			.agent {
+				position: relative;
+				isolation: isolate;
+				border-top: 1px solid var(--rule);
+				padding-block: 18px 23px;
+			}
+			#dither {
+				position: absolute;
+				inset: 0;
+				z-index: -1;
+				pointer-events: none;
+				background:
+					conic-gradient(from 90deg, var(--fire) 25%, transparent 0) 0 0 / 4px 4px,
+					conic-gradient(from 90deg, #ed592366 25%, transparent 0) 2px 2px / 4px 4px;
+				mask: linear-gradient(110deg, transparent 35%, #000 47%, transparent 65%) 100% 0 / 320% 100%;
+				opacity: 0;
+			}
+			.agent h2 {
+				margin: 0;
+			}
+			.agent p {
+				margin-top: 8px;
+				font: clamp(12px, 1.38vw, 14px)/1.65 var(--mono);
+				overflow-wrap: anywhere;
+			}
+			.feature a {
+				color: var(--hot);
+				text-decoration: underline;
+				text-underline-offset: 3px;
+			}
+			.copy.agentCopy {
+				color: var(--hot);
+				font-size: 13px;
+				font-weight: 600;
+				flex: none;
+				min-height: 34px;
+			}
+			.feature .agentCopy,
+			.start .agentCopy {
+				margin: 10px 0 0 -7px;
+			}
+			.frameworks {
+				gap: 15px;
+				justify-content: space-around;
+				border-block: 1px solid var(--rule);
+				padding: 20px 4px;
+				color: var(--sub);
+			}
+			.fw {
+				gap: 8px;
+				font-size: clamp(12px, 1.5vw, 15px);
+				font-weight: 580;
+				letter-spacing: -0.025em;
+				white-space: nowrap;
+			}
+			.fw svg {
+				width: 23px;
+				height: 23px;
+			}
+			.showcase {
+				padding-block: clamp(32px, 4.7vw, 54px) 0;
+				scroll-margin-top: 4px;
+			}
+			.tag {
+				font: 550 11px/1.4 var(--mono);
+				letter-spacing: 0.1em;
+				text-transform: uppercase;
+				gap: 9px;
+				color: var(--sub);
+			}
+			.tag:before {
+				content: '';
+				display: block;
+				width: 17px;
+				height: 2px;
+				background: var(--fire);
+			}
+			.showcase > .row {
+				margin-bottom: 15px;
+			}
+			.live {
+				font: 11px var(--mono);
+				color: var(--sub);
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+			.live:before {
+				content: '';
+				width: 6px;
+				height: 6px;
+				border-radius: 50%;
+				background: var(--ok);
+				box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 11%, transparent);
+			}
+			.bench {
+				border: 1px solid var(--rule);
+				border-radius: calc(var(--curve) + 5px);
+				background: var(--surface);
+				box-shadow:
+					0 16px 35px -18px #1b140d38,
+					0 2px 7px #16100708,
+					0 0 0 5px color-mix(in srgb, var(--soft) 65%, transparent);
+				overflow: hidden;
+			}
+			.bar {
+				padding: 8px 12px 8px 17px;
+				border-bottom: 1px solid var(--rule);
+			}
+			.file,
+			.actions {
+				display: flex;
+				gap: 8px;
+				align-items: center;
+			}
+			.file {
+				font-size: 12px;
+				font-weight: 550;
+				letter-spacing: -0.02em;
+			}
+			.file svg {
+				color: var(--hot);
+			}
+			.actions {
+				gap: 3px;
+				color: var(--sub);
+			}
+			.tool {
+				gap: 5px;
+				min-width: 32px;
+				height: 32px;
+				padding-inline: 7px;
+				justify-content: center;
+				border-radius: 6px;
+				font-size: 12px;
+				font-weight: 530;
+			}
+			.tool:hover,
+			.copy:hover,
+			.modes button:hover {
+				background: var(--soft);
+			}
+			.tool[aria-pressed='true'] {
+				background: color-mix(in srgb, var(--fire) 11%, transparent);
+				color: var(--hot);
+			}
+			.actions i {
+				width: 1px;
+				height: 16px;
+				background: var(--rule);
+				margin: 0 4px;
+			}
+			.body {
+				display: grid;
+				grid-template-columns: minmax(0, 1fr) clamp(300px, 40vw, 420px);
+			}
+			.stage {
+				background-color: #f7f6f2;
+				background-image: radial-gradient(#d7d4ca 0.9px, transparent 1px);
+				background-size: 15px 15px;
+				background-position: center;
+				min-height: clamp(288px, 32vw, 340px);
+				position: relative;
+				display: grid;
+				place-items: center;
+				color: #19191a;
+				overflow: hidden;
+				container-type: inline-size;
+			}
+			.stage[data-dark='true'] {
+				color: #faf8f3;
+				background-color: #181817;
+				background-image: radial-gradient(#373734 1px, transparent 1px);
+			}
+			.stage[data-narrow='true']:before {
+				content: '';
+				position: absolute;
+				width: 234px;
+				inset-block: 0;
+				border-inline: 1px dashed #a09b8f;
+				background: #9991;
+			}
+			.trail {
+				width: min(78%, 304px);
+				background: #fff;
+				border-radius: 15px;
+				box-shadow:
+					0 10px 22px -5px #321e1030,
+					0 2px 4px #321e1014,
+					0 0 0 1px #291e1017;
+				position: relative;
+				overflow: hidden;
+				transition: width 0.22s;
+			}
+			[data-dark='true'] .trail {
+				background: #282827;
+				box-shadow:
+					0 9px 24px #0006,
+					0 0 0 1px #ffffff17;
+			}
+			[data-narrow='true'] .trail {
+				width: min(78%, 200px);
+			}
+			.scene {
+				width: 100%;
+				aspect-ratio: 2.12;
+				display: block;
+				--sky: #ffca88;
+				--horizon: #fff0b9;
+				--far: #ffa769;
+				--mid: #ea6943;
+				--close: #a83934;
+				--front: #542034;
+				--pine: #271d30;
+				--sun: #fff6c9;
+			}
+			[data-scene='Dusk'] .scene {
+				--sky: #7865b9;
+				--horizon: #fec7a4;
+				--far: #d7808e;
+				--mid: #994b76;
+				--close: #633263;
+				--front: #372453;
+				--pine: #201936;
+				--sun: #ffdeb2;
+			}
+			[data-scene='Night'] .scene {
+				--sky: #0a1d49;
+				--horizon: #77b7e4;
+				--far: #467abd;
+				--mid: #32569c;
+				--close: #243778;
+				--front: #181e4b;
+				--pine: #0f102d;
+				--sun: #e7fcff;
+			}
+			.caption {
+				padding: 13px 16px 15px;
+				overflow: hidden;
+			}
+			.caption strong,
+			.caption span {
+				white-space: nowrap;
+				text-overflow: ellipsis;
+				overflow: hidden;
+				display: block;
+			}
+			.caption strong {
+				font-size: 17px;
+				letter-spacing: -0.04em;
+				font-weight: 650;
+			}
+			.caption span {
+				font-size: 12px;
+				opacity: 0.75;
+				margin-top: 3px;
+			}
+			.caption svg {
+				vertical-align: -2px;
+				display: inline;
+				width: 14px;
+				height: 14px;
+				margin-inline-end: 4px;
+			}
+			.bookmark {
+				display: grid;
+				place-items: center;
+				width: 32px;
+				height: 32px;
+				background: #fffffff2;
+				color: #251a18;
+				border-radius: 50%;
+				position: absolute;
+				inset-block-start: 11px;
+				inset-inline-end: 11px;
+				box-shadow: 0 1px 4px #0001;
+			}
+			.bookmark:hover {
+				transform: scale(1.08);
+			}
+			.bookmark[aria-pressed='true'] svg {
+				fill: currentColor;
+			}
+			.inspector {
+				border-left: 1px solid var(--rule);
+				min-width: 0;
+				font-size: 13px;
+			}
+			.tabs {
+				border-bottom: 1px solid var(--rule);
+				display: flex;
+				gap: clamp(4px, 0.8vw, 14px);
+				padding-inline: 14px;
+				justify-content: space-between;
+			}
+			.tabs button {
+				height: 45px;
+				font-size: 12px;
+				font-weight: 550;
+				display: flex;
+				gap: 5px;
+				align-items: center;
+				position: relative;
+				color: var(--sub);
+			}
+			.tabs .ic {
+				width: 14px;
+				height: 14px;
+			}
+			.tabs button[aria-selected='true'],
+			.tabs button:hover {
+				color: var(--ink);
+			}
+			.tabs button[aria-selected='true']:after {
+				content: '';
+				position: absolute;
+				inset: auto 0 -1px;
+				height: 2px;
+				background: var(--fire);
+			}
+			.tabs button[aria-selected='true'] svg {
+				color: var(--hot);
+			}
+			[role='tabpanel'] {
+				padding: clamp(16px, 2.3vw, 26px);
+				display: grid;
+				align-content: start;
+				gap: 14px;
+				overflow-wrap: anywhere;
+			}
+			.field {
+				display: grid;
+				grid-template-columns: 40% minmax(0, 1fr);
+				align-items: center;
+				font: 12px var(--mono);
+				min-height: 30px;
+				cursor: pointer;
+			}
+			.field input:not([type='checkbox']),
+			select {
+				width: 100%;
+				border: 1px solid var(--rule);
+				background: var(--surface);
+				color: var(--ink);
+				font: 12px/1.4 var(--mono);
+				border-radius: 6px;
+				padding: 6px 8px;
+				height: 33px;
+				box-shadow: 0 1px 2px #14100008;
+			}
+			.switch {
+				appearance: none;
+				cursor: pointer;
+				width: 33px;
+				height: 19px;
+				border-radius: 20px;
+				background: color-mix(in srgb, var(--sub) 60%, var(--surface));
+				margin: 0;
+				transition: background 0.17s;
+				padding: 2px;
+			}
+			.switch:before {
+				content: '';
+				display: block;
+				width: 15px;
+				height: 15px;
+				background: white;
+				border-radius: 50%;
+				box-shadow: 0 1px 3px #0003;
+				transition: transform 0.17s;
+			}
+			.switch:checked {
+				background: var(--fire);
+			}
+			.switch:checked:before {
+				transform: translateX(14px);
+			}
+			.eyeline {
+				font-size: 12px;
+				letter-spacing: 0.005em;
+				font-weight: 570;
+			}
+			.eyeline small {
+				font: 11px var(--mono);
+				color: var(--sub);
+			}
+			.aside {
+				color: var(--sub);
+				font-size: 12px;
+				line-height: 1.5;
+			}
+			.pill {
+				display: inline-flex;
+				gap: 6px;
+				justify-content: center;
+				background: var(--ink);
+				color: var(--paper);
+				padding: 8px 12px;
+				font-weight: 550;
+				font-size: 12px;
+				border-radius: 7px;
+				justify-self: start;
+			}
+			.pill:hover {
+				opacity: 0.87;
+			}
+			.modes {
+				display: flex;
+				gap: 2px;
+				background: var(--soft);
+				border-radius: 7px;
+				padding: 3px;
+			}
+			.modes button {
+				flex: auto;
+				padding: 6px 2px;
+				border-radius: 5px;
+				font-size: 11px;
+				font-weight: 550;
+				white-space: nowrap;
+			}
+			.modes [aria-pressed='true'] {
+				background: var(--surface);
+				box-shadow: 0 1px 3px #0002;
+			}
+			input[type='range'] {
+				margin: 0;
+				width: 100%;
+				accent-color: var(--fire);
+				cursor: ew-resize;
+			}
+			.comparison {
+				position: absolute;
+				inset: 0;
+				pointer-events: none;
+				display: grid;
+				place-items: center;
+			}
+			#stage[data-mode='swipe'] .comparison {
+				clip-path: inset(0 calc(100% - var(--cut)) 0 0);
+			}
+			#stage[data-mode='swipe']:after {
+				content: '';
+				position: absolute;
+				height: 100%;
+				left: var(--cut);
+				width: 2px;
+				background: var(--fire);
+				box-shadow: 0 0 0 1px #fff9;
+				pointer-events: none;
+			}
+			#stage[data-mode='overlay'] .comparison {
+				opacity: var(--cut);
+			}
+			#stage[data-mode='split'] {
+				display: flex;
+				padding: 10px;
+				gap: 9px;
+				justify-content: center;
+			}
+			#stage[data-mode='split'] .comparison {
+				display: contents;
+			}
+			#stage[data-mode='split'] .trail {
+				width: 47%;
+				order: 2;
+			}
+			#stage[data-mode='split'] .comparison .trail {
+				order: 1;
+			}
+			#stage[data-mode='split'] .caption {
+				padding: 10px;
+			}
+			#stage[data-mode='split'] .caption strong {
+				font-size: 14px;
+			}
+			#stage[data-mode='split'] .caption span {
+				font-size: 10px;
+			}
+			.report,
+			#args {
+				border-radius: 7px;
+				background: var(--soft);
+				padding: 11px 12px;
+				font: 11px/1.6 var(--mono);
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+			}
+			#auditResult {
+				color: var(--ok);
+			}
+			.features {
+				display: grid;
+				grid-template-columns: 1fr 1fr;
+				margin-block: clamp(42px, 6.3vw, 72px);
+				border-block: 1px solid var(--rule);
+			}
+			.feature {
+				padding: clamp(24px, 3.4vw, 39px) 0;
+				min-width: 0;
+			}
+			.feature:nth-child(odd) {
+				padding-right: var(--gap);
+				border-inline-end: 1px solid var(--rule);
+			}
+			.feature:nth-child(even) {
+				padding-left: var(--gap);
+			}
+			.feature:nth-child(n + 3) {
+				border-top: 1px solid var(--rule);
+			}
+			h3 {
+				display: flex;
+				gap: 11px;
+				align-items: center;
+				font-size: clamp(17px, 2.1vw, 21px);
+				font-weight: 620;
+				line-height: 1.23;
+				letter-spacing: -0.036em;
+			}
+			h3 .ic {
+				width: 21px;
+				height: 21px;
+				color: var(--hot);
+			}
+			.feature p,
+			.start p {
+				font-size: clamp(13px, 1.48vw, 15px);
+				line-height: 1.65;
+				letter-spacing: -0.008em;
+				color: var(--sub);
+				margin-top: 11px;
+				text-wrap: pretty;
+			}
+			p code {
+				color: var(--ink);
+				font-size: 0.9em;
+				overflow-wrap: anywhere;
+			}
+			.start {
+				display: grid;
+				grid-template-columns: 0.85fr 1.15fr;
+				align-items: center;
+				gap: var(--gap);
+				scroll-margin-top: 20px;
+				margin-bottom: clamp(38px, 6vw, 72px);
+			}
+			h2 {
+				font-size: clamp(29px, 3.7vw, 44px);
+				margin-top: 10px;
+				font-weight: 620;
+				letter-spacing: -0.055em;
+				line-height: 1.12;
+			}
+			.terminal {
+				border-radius: calc(var(--curve) + 3px);
+				border: 1px solid var(--rule);
+				min-width: 0;
+				background: var(--soft);
+			}
+			.termHead {
+				border-bottom: 1px solid var(--rule);
+				padding: 8px 12px 8px 16px;
+			}
+			.termHead div {
+				display: flex;
+				gap: 16px;
+			}
+			.termHead button {
+				font-weight: 550;
+				font-size: 12px;
+				color: var(--sub);
+				min-height: 29px;
+			}
+			.termHead button[aria-pressed='true'],
+			.termHead button:hover {
+				color: var(--ink);
+			}
+			.copy {
+				gap: 6px;
+				padding: 4px 7px;
+				border-radius: 6px;
+			}
+			.copy svg {
+				width: 14px;
+				height: 14px;
+			}
+			#cmd {
+				font: clamp(12px, 1.38vw, 14px)/2 var(--mono);
+				padding: 16px;
+				white-space: pre-wrap;
+				overflow-wrap: anywhere;
+			}
+			#cmd span:before {
+				content: '$';
+				color: var(--hot);
+				margin-right: 12px;
+			}
+			footer {
+				border-top: 1px solid var(--rule);
+				min-height: 70px;
+				font: 12px var(--mono);
+				color: var(--sub);
+			}
+			footer span,
+			footer a {
+				display: flex;
+				align-items: center;
+				gap: 8px;
+			}
+			footer .mark {
+				width: 23px;
+				height: 23px;
+			}
+			.sr {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				overflow: hidden;
+				clip-path: inset(50%);
+			}
+			@media (max-width: 805px) {
+				.tabs .ic {
+					display: none;
+				}
+				.tabs {
+					padding-inline: 17px;
+				}
+				.termHead div {
+					gap: 13px;
+				}
+			}
+			@media (max-width: 680px) {
+				.body,
+				.start {
+					grid-template-columns: minmax(0, 1fr);
+				}
+				.inspector {
+					border: 0;
+					border-top: 1px solid var(--rule);
+				}
+				.stage {
+					min-height: 255px;
+				}
+				.trail {
+					width: min(80%, 258px);
+				}
+				.tabs .ic {
+					display: block;
+				}
+				.tabs {
+					padding-inline: 6%;
+				}
+				[role='tabpanel'] {
+					gap: 10px;
+					padding: 16px 6%;
+				}
+				.field {
+					grid-template-columns: 42% minmax(0, 1fr);
+				}
+				.hero h1 {
+					font-size: 6.5vw;
+				}
+				.hero p {
+					font-size: 14px;
+					max-width: 57%;
+				}
+				.art {
+					top: 44%;
+				}
+				.frameworks {
+					gap: 12px 20px;
+					flex-wrap: wrap;
+					justify-content: center;
+					padding-block: 16px;
+				}
+				.fw {
+					gap: 6px;
+				}
+				.fw svg {
+					width: 20px;
+					height: 20px;
+				}
+				.mast {
+					min-height: 61px;
+				}
+				.start {
+					gap: 18px;
+				}
+				.termHead div {
+					gap: 18px;
+				}
+			}
+			@media (max-width: 540px) {
+				.hero {
+					padding-block: 34px 27px;
+				}
+				.hero h1 {
+					font-size: 8.8vw;
+				}
+				.art {
+					width: 23%;
+					top: calc(34px + 14vw);
+				}
+				#orbit ellipse {
+					stroke-width: 0.75;
+				}
+				.hero p {
+					margin: 26px 0 18px;
+					max-width: 100%;
+					font-size: 14px;
+				}
+				.install {
+					padding: 0 13px;
+					font-size: 12px;
+					gap: 10px;
+					height: 42px;
+				}
+				.links {
+					font-size: 13px;
+					gap: 8px 16px;
+				}
+				.frameworks {
+					gap: 10px 24px;
+				}
+				.showcase {
+					padding-top: 28px;
+				}
+				.showcase > .row {
+					margin-bottom: 12px;
+				}
+				.tool span,
+				.actions i {
+					display: none;
+				}
+				.bar {
+					padding: 6px 7px 6px 12px;
+					gap: 4px;
+				}
+				.actions {
+					gap: 0;
+				}
+				.tabs {
+					padding-inline: 14px;
+				}
+				.tabs button {
+					height: 42px;
+				}
+				.tabs .ic {
+					display: none;
+				}
+				.stage {
+					min-height: 236px;
+				}
+				.trail {
+					width: min(78%, 250px);
+				}
+				.features {
+					grid-template-columns: minmax(0, 1fr);
+					margin-block: 30px;
+				}
+				.features .feature {
+					padding: 17px 0;
+					border-inline: 0;
+				}
+				.feature + .feature {
+					border-top: 1px solid var(--rule);
+				}
+				.feature p,
+				.start p {
+					line-height: 1.53;
+					margin-top: 7px;
+				}
+				.start {
+					margin-bottom: 30px;
+				}
+				footer {
+					min-height: 58px;
+					font-size: 11px;
+				}
+			}
+			@media (max-width: 390px) {
+				.brand {
+					gap: 5px;
+					font-size: 18px;
+				}
+				.mark {
+					width: 27px;
+					height: 27px;
+				}
+				#pageTheme {
+					min-width: 67px;
+				}
+				.tag {
+					font-size: 10px;
+				}
+				.termHead div {
+					gap: 12px;
+				}
+				.install {
+					gap: 7px;
+					font-size: 11.5px;
+				}
+			}
+			@media (prefers-reduced-motion: no-preference) {
+				html {
+					scroll-behavior: smooth;
+				}
+			}
+			@media (prefers-reduced-motion: reduce) {
+				*,
+				:before {
+					transition: none !important;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<svg
+			width="0"
+			height="0"
+			style="position: absolute"
+			aria-hidden="true"
+			xmlns="http://www.w3.org/2000/svg"
+		>
+			<defs>
+				<symbol id="logo" viewBox="0 0 36 36">
+					<g transform="rotate(38 18 18)" stroke="currentColor" stroke-width="2.5" fill="none">
+						<ellipse cx="12" cy="18" rx="7.5" ry="14" />
+						<ellipse cx="18" cy="18" rx="7.5" ry="14" />
+						<ellipse cx="24" cy="18" rx="7.5" ry="14" />
+					</g>
+				</symbol>
+				<symbol id="down" viewBox="0 0 24 24"><path d="M12 4v16m7-7-7 7-7-7" /></symbol>
+				<symbol id="duplicate" viewBox="0 0 24 24">
+					<rect x="8" y="8" width="12" height="13" rx="2" />
+					<path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2" />
+				</symbol>
+				<symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" /></symbol>
+				<symbol id="box" viewBox="0 0 24 24">
+					<path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10M7.5 4.5l9 5" />
+				</symbol>
+				<symbol id="moon" viewBox="0 0 24 24">
+					<path d="M20.8 13A9 9 0 1 1 11 3.2 7.4 7.4 0 0 0 20.8 13Z" />
+				</symbol>
+				<symbol id="sun" viewBox="0 0 24 24">
+					<circle cx="12" cy="12" r="4" />
+					<path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+				</symbol>
+				<symbol id="phone" viewBox="0 0 24 24">
+					<rect x="5.5" y="2" width="13" height="20" rx="2.5" />
+					<path d="M11 18.5h2" />
+				</symbol>
+				<symbol id="direction" viewBox="0 0 24 24">
+					<path d="M4 5h16M9 10h11m-8 5h8m-16 4h16M7 10l-3 3 3 3" />
+				</symbol>
+				<symbol id="reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6" /></symbol>
+				<symbol id="pin" viewBox="0 0 24 24">
+					<path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z" />
+					<circle cx="12" cy="10" r="2.5" />
+				</symbol>
+				<symbol id="save" viewBox="0 0 24 24">
+					<path d="M5.5 5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v16L12 17l-6.5 4Z" />
+				</symbol>
+				<symbol id="sliders" viewBox="0 0 24 24">
+					<path d="M3 7h5m5 0h8M3 17h9m5 0h4" />
+					<circle cx="10.5" cy="7" r="2.5" />
+					<circle cx="14.5" cy="17" r="2.5" />
+				</symbol>
+				<symbol id="person" viewBox="0 0 24 24">
+					<circle cx="12" cy="4" r="2" />
+					<path d="m3 8 9 2 9-2m-9 2v4m-5 8 5-8 5 8" />
+				</symbol>
+				<symbol id="split" viewBox="0 0 24 24"><path d="M12 2v20M8 5H3v14h5m8 0h5V5h-5" /></symbol>
+				<symbol id="braces" viewBox="0 0 24 24">
+					<path
+						d="M9 3H7q-2 0-2 3v3q0 3-3 3 3 0 3 3v3q0 3 2 3h2m6-18h2q2 0 2 3v3q0 3 3 3-3 0-3 3v3q0 3-2 3h-2"
+					/>
+					<circle cx="12" cy="12" r="1" />
+				</symbol>
+				<symbol id="bolt" viewBox="0 0 24 24"><path d="M14 2 4 14h7l-1 8 10-12h-7Z" /></symbol>
+				<symbol id="pages" viewBox="0 0 24 24">
+					<path d="M4 6h10l3 3v12H4Zm4-3h9l3 3v11M8 12h5m-5 4h4" />
+				</symbol>
+				<path id="fir" d="M0 0-3 8-1 7-5 14-2 13-7 21-3 20-8 29H8L3 20 7 21 2 13 5 14 1 7 3 8Z" />
+			</defs>
+		</svg>
+		<main class="wrap" id="top">
+			<header class="mast row">
+				<div class="brand">
+					<svg class="mark" aria-hidden="true"><use href="#logo" /></svg>Glimpse
+				</div>
+				<button id="pageTheme">
+					<svg class="ic" aria-hidden="true"><use href="#moon" /></svg><span>Dark</span>
+				</button>
+			</header>
+			<section class="hero" aria-label="Introducing Glimpse">
+				<button
+					class="art"
+					id="spin"
+					aria-label="Spin the Glimpse logo"
+					title="Drag left or right to spin"
+				>
+					<svg viewBox="0 0 410 360" aria-hidden="true">
+						<path
+							class="registration"
+							d="M24 50h12m-6-6v12m344-6h12m-6-6v12M24 310h12m-6-6v12m344-6h12m-6-6v12M198 180h14m-7-7v14"
+						/>
+						<g transform="translate(205 180) rotate(-32)">
+							<g id="orbit" />
+						</g>
+					</svg>
+				</button>
+				<h1>Component docs,<br /><em>in focus.</em></h1>
+				<p>
+					<strong>Glimpse</strong> turns Markdown and real example files into a live workbench for
+					developers and AI agents. No Storybook boilerplate, MDX, or Glimpse imports.
+				</p>
+				<button class="install" data-copy="install">
+					<span class="sr">Copy install command:</span
+					><span class="prompt" aria-hidden="true">$</span
+					><code id="install">npm i -D @workday/glimpse</code
+					><svg class="ic" aria-hidden="true"><use href="#duplicate" /></svg>
+				</button>
+				<div class="links">
+					<a href="./demo/">Live demo →</a>
+					<a href="https://github.com/Workday/Glimpse">Source on GitHub</a>
+				</div>
+			</section>
+			<section class="agent" aria-labelledby="agentHeading">
+				<span id="dither" aria-hidden="true"></span>
+				<div class="row">
+					<h2 class="tag" id="agentHeading">Paste this into your agent</h2>
+					<button class="copy agentCopy" data-copy="setupPrompt">
+						<svg class="ic" aria-hidden="true"><use href="#duplicate" /></svg><span>Copy prompt</span>
+					</button>
+				</div>
+				<p id="setupPrompt">
+					Install @workday/glimpse, run `npx glimpse skill` (or read
+					node_modules/@workday/glimpse/skills/glimpse/SKILL.md) to learn how it works, then set up
+					Glimpse component docs, interactive zero-boilerplate examples, and accessibility/visual
+					checks in this repository.
+				</p>
+			</section>
+			<div class="frameworks" aria-label="Supported frameworks">
+				<span class="fw"
+					><svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="1.25"
+						aria-hidden="true"
+					>
+						<ellipse cx="12" cy="12" rx="11" ry="4" />
+						<ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(60 12 12)" />
+						<ellipse cx="12" cy="12" rx="11" ry="4" transform="rotate(-60 12 12)" />
+						<circle cx="12" cy="12" r="1.6" fill="currentColor" /></svg
+					>React</span
+				>
+				<span class="fw"
+					><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+						<path opacity=".65" d="M1 10 6 3q4-4 17 2l-5 8Z" />
+						<path d="M1 10Q7 6 18 13L7 14Z" />
+						<path opacity=".65" d="M1 19 6 11l12 2-5 9Z" />
+						<path d="M1 19Q6 11 18 13l-5 9q-5 1-12-3Z" /></svg
+					>Solid</span
+				>
+				<span class="fw"
+					><svg
+						viewBox="0 0 24 24"
+						fill="none"
+						stroke="currentColor"
+						stroke-width="2.4"
+						stroke-linecap="round"
+						aria-hidden="true"
+					>
+						<path
+							d="M5 13C3 10 4 7 7 5l5-3c6-3 11 4 7 9M19 11c2 3 1 6-2 8l-5 3c-6 3-11-4-7-9M16 7c-.4-1-1.5-1.3-2.4-.7l-5 3c-2 1.4-.4 4.2 1.8 3.1l3.2-1.8c2.2-1.1 3.8 1.7 1.8 3.1l-5 3c-.9.6-2 .3-2.4-.7"
+						/></svg
+					>Svelte</span
+				>
+				<span class="fw"
+					><svg viewBox="0 0 26 24" fill="currentColor" aria-hidden="true">
+						<path d="M6 3h11l-3 5H9l-3 4 3 4h5l3 5H6l-6-9Z" />
+						<path opacity=".6" d="M19 3h1l6 9-6 9h-1l-3-5 3-4-3-4Z" />
+						<path d="M11 9h4l2 3-2 3h-4l-2-3Z" /></svg
+					>Web Components</span
+				>
+				<span class="fw"
+					><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+						<path
+							fill-rule="evenodd"
+							d="M3 2h18l-1.7 18L12 22l-7.3-2Zm4 4 .6 7h7l-.25 2.6-2.35.7-2.35-.7-.15-1.4h-2l.3 3 4.2 1.2 4.2-1.2.6-6.2H9.4l-.25-3H17l.2-2Z"
+						/></svg
+					>HTML</span
+				>
+			</div>
+
+			<section class="showcase" id="workbench" aria-label="Interactive workbench demo">
+				<div class="row">
+					<h2 class="tag" style="margin: 0">The workbench</h2>
+					<span class="live">Interactive demo</span>
+				</div>
+				<div class="bench">
+					<div class="bar row">
+						<div class="file mono">
+							<svg class="ic" aria-hidden="true"><use href="#box" /></svg>TrailCard.tsx
+						</div>
+						<div class="actions">
+							<button
+								class="tool"
+								id="theme"
+								aria-pressed="false"
+								aria-label="Dark preview"
+								title="Dark preview"
+							>
+								<svg class="ic" aria-hidden="true"><use href="#moon" /></svg><span>Dark</span>
+							</button>
+							<button
+								class="tool"
+								id="rtl"
+								aria-pressed="false"
+								aria-label="RTL layout"
+								title="Right-to-left layout"
+							>
+								<svg class="ic" aria-hidden="true"><use href="#direction" /></svg><span>RTL</span>
+							</button>
+							<button
+								class="tool"
+								id="narrow"
+								aria-pressed="false"
+								aria-label="Mobile viewport"
+								title="Mobile viewport"
+							>
+								<svg class="ic" aria-hidden="true"><use href="#phone" /></svg><span>Mobile</span>
+							</button>
+							<i></i
+							><button class="tool" id="resetDemo" aria-label="Reset demo" title="Reset demo">
+								<svg class="ic" aria-hidden="true"><use href="#reset" /></svg>
+							</button>
+						</div>
+					</div>
+					<div class="body">
+						<div class="stage" id="stage">
+							<article class="trail" id="trail" data-scene="Sunrise">
+								<svg
+									class="scene"
+									viewBox="0 0 400 188"
+									preserveAspectRatio="xMidYMid slice"
+									aria-hidden="true"
+								>
+									<defs>
+										<linearGradient id="sky" x2="0" y2="1">
+											<stop stop-color="var(--sky)" />
+											<stop offset=".78" stop-color="var(--horizon)" />
+										</linearGradient>
+										<filter id="grain">
+											<feTurbulence
+												type="fractalNoise"
+												baseFrequency=".67"
+												numOctaves="3"
+												stitchTiles="stitch"
+											/>
+										</filter>
+									</defs>
+									<path fill="url(#sky)" d="M0 0h400v188H0Z" />
+									<circle cx="245" cy="74" r="40" fill="var(--sun)" />
+									<path
+										fill="var(--far)"
+										d="M0 55 39 73 75 68 121 95 172 74 184 78 205 69 246 91 279 76 285 78 310 62 350 87 400 57V188H0Z"
+									/>
+									<path
+										fill="var(--mid)"
+										d="m0 73 43 25 29-6 29 10 31-13 54 22 42-11 18 2 26-13 45 9 29-16 54-8V188H0Z"
+									/>
+									<path
+										fill="var(--close)"
+										d="M0 43 57 74 71 75 102 93 137 101 180 121 219 127 254 116 293 108 335 93 364 95 400 79V188H0Z"
+									/>
+									<path
+										fill="var(--front)"
+										d="M0 85Q45 121 88 121T191 152Q226 136 269 134L324 116 354 101 400 86V188H0Z"
+									/>
+									<g fill="var(--pine)">
+										<path d="M0 116Q99 134 164 172L202 181 245 161Q332 146 400 107V188H0Z" />
+										<g id="forest" />
+									</g>
+									<path
+										d="M88 44q7 1 10 6 3-6 11-7m7-10q4 0 7 4 3-4 7-4m-1 19q4 0 6 3 2-3 6-4"
+										stroke="var(--front)"
+										stroke-width="1.9"
+										stroke-linecap="round"
+										fill="none"
+									/>
+									<path fill="#fff" opacity=".12" filter="url(#grain)" d="M0 0h400v188H0Z" />
+								</svg>
+								<div class="caption">
+									<strong id="trailName">Sunset Ridge</strong
+									><span id="place"
+										><svg class="ic" aria-hidden="true"><use href="#pin" /></svg>Mount Tamalpais,
+										CA</span
+									>
+								</div>
+								<button
+									class="bookmark"
+									id="bookmark"
+									aria-pressed="false"
+									aria-label="Save trail"
+									title="Save trail"
+								>
+									<svg class="ic" aria-hidden="true"><use href="#save" /></svg>
+								</button>
+							</article>
+							<div class="comparison" id="before" hidden inert aria-hidden="true"></div>
+						</div>
+						<div class="inspector">
+							<div role="tablist" aria-label="Workbench tools" class="tabs">
+								<button role="tab" id="propsTab" aria-controls="props" aria-selected="true">
+									<svg class="ic" aria-hidden="true"><use href="#sliders" /></svg>Controls
+								</button>
+								<button
+									role="tab"
+									id="a11yTab"
+									aria-controls="a11y"
+									aria-selected="false"
+									tabindex="-1"
+								>
+									<svg class="ic" aria-hidden="true"><use href="#person" /></svg>A11y
+								</button>
+								<button
+									role="tab"
+									id="diffTab"
+									aria-controls="diff"
+									aria-selected="false"
+									tabindex="-1"
+								>
+									<svg class="ic" aria-hidden="true"><use href="#split" /></svg>Diff
+								</button>
+								<button
+									role="tab"
+									id="mcpTab"
+									aria-controls="mcp"
+									aria-selected="false"
+									tabindex="-1"
+								>
+									<svg class="ic" aria-hidden="true"><use href="#braces" /></svg>WebMCP
+								</button>
+							</div>
+							<div id="props" role="tabpanel" aria-labelledby="propsTab">
+								<div class="eyeline row">Inferred props <small>TrailCard</small></div>
+								<label class="field"
+									>title<input type="text" id="title" maxlength="36" value="Sunset Ridge"
+								/></label>
+								<label class="field"
+									>scene<select id="scene">
+										<option>Sunrise</option>
+										<option>Dusk</option>
+										<option>Night</option>
+									</select></label
+								>
+								<label class="field"
+									>saved<input type="checkbox" role="switch" class="switch" id="saved"
+								/></label>
+								<label class="field"
+									>showLocation<input
+										type="checkbox"
+										role="switch"
+										class="switch"
+										id="location"
+										checked
+								/></label>
+							</div>
+							<div id="a11y" role="tabpanel" aria-labelledby="a11yTab" hidden>
+								<div class="eyeline row">Accessibility <small>Demo check</small></div>
+								<p class="aside">
+									Inspect the bookmark’s accessible name and state. Install
+									<code>axe-core</code> for WCAG checks in Glimpse.
+								</p>
+								<div class="report" id="auditResult" role="status">Ready to inspect TrailCard.</div>
+								<button id="inspect" class="pill">Check button</button>
+							</div>
+							<div id="diff" role="tabpanel" aria-labelledby="diffTab" hidden>
+								<div class="eyeline row">Baseline vs. current <small>Demo</small></div>
+								<div class="modes" aria-label="Compare images" role="group">
+									<button data-mode="split" aria-pressed="false">Split</button>
+									<button data-mode="swipe" aria-pressed="true">Swipe</button>
+									<button data-mode="overlay" aria-pressed="false">Overlay</button>
+								</div>
+								<input id="cut" type="range" value="48" aria-label="Baseline reveal" />
+								<p id="diffInfo" class="aside" role="status"></p>
+								<button id="accept" class="pill">Accept all</button>
+							</div>
+							<div id="mcp" role="tabpanel" aria-labelledby="mcpTab" hidden>
+								<label class="eyeline" for="tool">Simulate a WebMCP call</label>
+								<select id="tool">
+									<option>glimpse_set_controls</option>
+									<option>glimpse_set_env</option>
+									<option>glimpse_reset_controls</option>
+									<option>glimpse_open_example</option>
+									<option>glimpse_audit_a11y</option>
+									<option>glimpse_edit_example</option>
+									<option>glimpse_accept_baseline</option>
+								</select>
+								<pre id="args"></pre>
+								<div class="row">
+									<button class="pill" id="run">Run demo</button
+									><span class="aside" role="status" id="result"></span>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section class="features" aria-label="How Glimpse works">
+				<article class="feature">
+					<h3>
+						<svg class="ic" aria-hidden="true"><use href="#pages" /></svg>One build, two audiences.
+					</h3>
+					<p>
+						Point a <code>.glimpse.md</code> file at your examples. <code>glimpse build</code> ships
+						static docs for people, plus <code>llms.txt</code> and <code>.md</code> mirrors for
+						agents.
+					</p>
+				</article>
+				<article class="feature">
+					<h3>
+						<svg class="ic" aria-hidden="true"><use href="#bolt" /></svg>Remix a live example.
+					</h3>
+					<p id="remixPrompt">
+						Open the
+						<a href="./demo/docs/docs-contactform.html#docs-contactform--contact-details"
+							>Contact details demo</a
+						>
+						in the browser. Use WebMCP to add a “Job title” field to the Contact details form and
+						show me the original and the remix side by side in Diff → Live edits.
+					</p>
+					<button class="copy agentCopy" data-copy="remixPrompt">
+						<svg class="ic" aria-hidden="true"><use href="#duplicate" /></svg>
+						<span>Copy remix prompt</span>
+					</button>
+				</article>
+				<article class="feature">
+					<h3>
+						<svg class="ic" aria-hidden="true"><use href="#split" /></svg>Look beyond pixels.
+					</h3>
+					<p>
+						Audit with <code>axe-core</code>. Replay interactions and compare screenshots, focus,
+						and accessibility trees. In dev, <strong>Accept all</strong> updates the baseline in one
+						atomic batch.
+					</p>
+				</article>
+				<article class="feature">
+					<h3>
+						<svg class="ic" aria-hidden="true"><use href="#braces" /></svg>Review your agent’s changes.
+					</h3>
+					<p>
+						Your agent can edit examples right in the published docs with WebMCP. Swipe between
+						versions, inspect the code diff, or reset the preview. Want to keep a change? Use
+						<strong>Copy prompt</strong> to bring it back to your project.
+					</p>
+				</article>
+			</section>
+			<section id="start" class="start" aria-label="Quickstart">
+				<div>
+					<div class="tag">Quickstart</div>
+					<h2>Set up Glimpse.</h2>
+					<p id="guide">
+						Paste the prompt into your coding agent, or run these commands with Node.js 22.12+.
+					</p>
+					<button class="copy agentCopy" data-copy="setupPrompt">
+						<svg class="ic" aria-hidden="true"><use href="#duplicate" /></svg>
+						<span>Copy setup prompt</span>
+					</button>
+				</div>
+				<div class="terminal">
+					<div class="row termHead">
+						<div role="group" aria-label="CLI recipes">
+							<button aria-pressed="true" data-recipe="start">Start</button
+							><button aria-pressed="false" data-recipe="build">Build</button
+							><button aria-pressed="false" data-recipe="checks">Checks</button>
+						</div>
+						<button class="copy" data-copy="cmd">
+							<svg class="ic" aria-hidden="true"><use href="#duplicate" /></svg><span>Copy</span>
+						</button>
+					</div>
+					<pre id="cmd"><span>npm i -D @workday/glimpse</span>
+<span>npx glimpse init</span>
+<span>npx glimpse dev</span></pre>
+				</div>
+			</section>
+			<footer class="row">
+				<span
+					><svg class="mark" aria-hidden="true"><use href="#logo" /></svg>@workday/glimpse</span
+				><a href="#top"
+					>Back to top
+					<svg class="ic" style="transform: rotate(180deg)" aria-hidden="true">
+						<use href="#down" /></svg
+				></a>
+			</footer>
+			<div class="sr" role="status" id="notice"></div>
+		</main>
+		<script>
+			;(() => {
+				const $ = id => document.getElementById(id)
+				const all = selector => Array.from(document.querySelectorAll(selector))
+				const systemTheme = matchMedia('(prefers-color-scheme: dark)')
+				const pageTheme = $('pageTheme')
+				function setPageTheme(dark) {
+					document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+					const next = dark ? 'Light' : 'Dark'
+					pageTheme.querySelector('span').textContent = next
+					pageTheme.querySelector('use').setAttribute('href', dark ? '#sun' : '#moon')
+					pageTheme.setAttribute('aria-label', `Switch to ${next} page theme`)
+				}
+				const followSystem = () => setPageTheme(systemTheme.matches)
+				followSystem()
+				systemTheme.addEventListener('change', followSystem)
+				pageTheme.onclick = () => {
+					systemTheme.removeEventListener('change', followSystem)
+					setPageTheme(document.documentElement.dataset.theme !== 'dark')
+				}
+
+				const svg = (tag, attributes, parent) => {
+					const node = document.createElementNS('http://www.w3.org/2000/svg', tag)
+					for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value)
+					parent.append(node)
+					return node
+				}
+				const spin = $('spin')
+				const orbit = $('orbit')
+				const tau = Math.PI * 2
+				const slices = Array.from({ length: 108 }, (_, i) => {
+					const phase = ((i + 0.5) * tau) / 108
+					const color = 7 + Math.round(10 * (1 - Math.cos(phase)) + 12 * (1 - Math.sin(phase)))
+					const glint = Math.round(55 * Math.max(0, Math.cos(phase + 1)) ** 40)
+					return {
+						phase,
+						fill: `color-mix(in srgb, var(--fire) ${color}%, var(--paper))`,
+						stroke: glint ? `color-mix(in srgb, #ffd69c ${glint}%, var(--fire))` : 'var(--fire)',
+					}
+				})
+				const ribs = slices.map(() =>
+					svg(
+						'ellipse',
+						{
+							rx: 53,
+							ry: 53,
+							'stroke-width': 1.55,
+							'vector-effect': 'non-scaling-stroke',
+						},
+						orbit,
+					),
+				)
+
+				const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
+				let angle = 0
+				let frame
+				let drag
+				let dragged = false
+				function rotate(degrees) {
+					angle = (angle - (degrees * tau) / 360) % tau
+					for (const slice of slices) {
+						slice.x = Math.cos(slice.phase + angle)
+						slice.y = Math.sin(slice.phase + angle)
+					}
+					slices.sort((a, b) => a.y - b.y)
+					slices.forEach(({ x, y, fill, stroke }, i) => {
+						const rib = ribs[i]
+						rib.setAttribute('transform', `matrix(${x} ${0.63 * y} 0 .777 ${115 * x} ${72.45 * y})`)
+						rib.setAttribute('fill', fill)
+						rib.setAttribute('stroke', stroke)
+					})
+				}
+				rotate(0)
+				function coast(speed) {
+					cancelAnimationFrame(frame)
+					let last = performance.now()
+					function tick(now) {
+						if (reducedMotion.matches) return
+						const elapsed = Math.max(0, now - last)
+						last = now
+						const decay = Math.exp(-elapsed / 200)
+						rotate(speed * 200 * (1 - decay))
+						speed *= decay
+						if (Math.abs(speed) > 0.005) frame = requestAnimationFrame(tick)
+					}
+					frame = requestAnimationFrame(tick)
+				}
+				spin.onpointerdown = event => {
+					if (drag || event.button !== 0 || !event.isPrimary) return
+					cancelAnimationFrame(frame)
+					spin.setPointerCapture(event.pointerId)
+					dragged = false
+					drag = { id: event.pointerId, x: event.clientX, time: event.timeStamp, speed: 0 }
+				}
+				spin.onpointermove = event => {
+					if (event.pointerId !== drag?.id) return
+					const dx = event.clientX - drag.x
+					if (!dragged && Math.abs(dx) < 3) return
+					dragged = true
+					const degrees = (dx * 180) / spin.clientWidth
+					rotate(degrees)
+					const speed = degrees / Math.max(8, event.timeStamp - drag.time)
+					drag.speed = Math.max(-0.45, Math.min(0.45, speed))
+					drag.x = event.clientX
+					drag.time = event.timeStamp
+				}
+				spin.onpointerup = event => {
+					if (event.pointerId !== drag?.id) return
+					if (dragged && event.timeStamp - drag.time < 80) coast(drag.speed)
+					drag = null
+				}
+				spin.onpointercancel = spin.onlostpointercapture = event => {
+					if (event.pointerId === drag?.id) drag = null
+				}
+				spin.onclick = event => {
+					if (dragged && event.detail) return
+					if (reducedMotion.matches) rotate(30)
+					else coast(0.45)
+				}
+
+				for (let i = 0; i < 104; i++) {
+					const x = 4 * i,
+						d = Math.abs(x - 200) / 200
+					const s =
+						(0.2 + 0.85 * d) * (0.37 + 0.4 * Math.sin(i * 73) ** 2) + (i % 11 === 1 ? d * 0.75 : 0)
+					const y = 183 - 56 * d - (x > 200 ? 14 * d : 0) - 27 * s
+					svg('use', { href: '#fir', transform: `translate(${x} ${y}) scale(${s})` }, $('forest'))
+				}
+
+				const tabs = all('[role=tab]')
+				const modes = all('[data-mode]')
+				const stage = $('stage')
+				const baseline = $('trail').cloneNode(true)
+				for (const node of [baseline, ...baseline.querySelectorAll('[id]')]) {
+					if (node.id === 'sky' || node.id === 'grain') {
+						const attr = node.id === 'sky' ? 'fill' : 'filter'
+						baseline
+							.querySelector(`[${attr}="url(#${node.id})"]`)
+							.setAttribute(attr, `url(#old-${node.id})`)
+						node.id = `old-${node.id}`
+					} else node.removeAttribute('id')
+				}
+				$('before').append(baseline)
+				let mode = 'swipe'
+				let accepted = false
+				const toggle = (button, on) => button.setAttribute('aria-pressed', String(on))
+				const pressed = button => button.getAttribute('aria-pressed') === 'true'
+				function updateCard() {
+					$('trailName').textContent = $('title').value
+					$('place').hidden = !$('location').checked
+					$('trail').dataset.scene = $('scene').value
+					toggle($('bookmark'), $('saved').checked)
+					$('auditResult').textContent = 'Ready to inspect TrailCard.'
+					accepted = false
+					$('result').textContent = ''
+				}
+				function compare() {
+					const comparing = !$('diff').hidden && !accepted
+					const previous = $('scene').value === 'Night' ? 'Sunrise' : 'Night'
+					$('before').hidden = !comparing
+					$('trail').inert = comparing
+					if (comparing) stage.dataset.mode = mode
+					else delete stage.dataset.mode
+					baseline.dataset.scene = previous
+					for (const button of modes) toggle(button, button.dataset.mode === mode)
+					$('cut').hidden = !comparing || mode === 'split'
+					$('cut').setAttribute(
+						'aria-label',
+						mode === 'overlay' ? 'Baseline opacity' : 'Baseline reveal',
+					)
+					stage.style.setProperty('--cut', `${$('cut').value}%`)
+					$('diffInfo').textContent = accepted
+						? 'Demo baseline updated. No files written.'
+						: `${previous} → ${$('scene').value} · ${mode === 'overlay' ? 'Adjust opacity' : mode === 'swipe' ? 'Drag to compare' : 'Baseline on the left'}`
+					$('accept').textContent = accepted ? 'Restore demo' : 'Accept all'
+					$('diff').querySelector('.modes').hidden = accepted
+				}
+				function selectTab(tab) {
+					for (const button of tabs) {
+						button.setAttribute('aria-selected', String(tab === button))
+						button.tabIndex = tab === button ? 0 : -1
+						$(button.getAttribute('aria-controls')).hidden = button !== tab
+					}
+					compare()
+					if (tab === $('mcpTab')) showCall()
+				}
+				tabs.forEach((tab, i) => {
+					tab.onclick = () => selectTab(tab)
+					tab.onkeydown = event => {
+						const index = { ArrowLeft: (i + 3) % 4, ArrowRight: (i + 1) % 4, Home: 0, End: 3 }[
+							event.key
+						]
+						if (index === undefined) return
+						event.preventDefault()
+						selectTab(tabs[index])
+						tabs[index].focus()
+					}
+				})
+				function syncEnv() {
+					stage.dataset.dark = String(pressed($('theme')))
+					stage.dataset.narrow = String(pressed($('narrow')))
+					baseline.dir = $('trail').dir = pressed($('rtl')) ? 'rtl' : 'ltr'
+				}
+				const environment = [$('theme'), $('rtl'), $('narrow')]
+				environment.forEach(
+					button =>
+						(button.onclick = () => {
+							toggle(button, !pressed(button))
+							syncEnv()
+							if (!$('mcp').hidden) showCall()
+						}),
+				)
+				$('props').oninput = updateCard
+				$('bookmark').onclick = () => {
+					$('saved').checked = !$('saved').checked
+					updateCard()
+					compare()
+				}
+				function resetCard() {
+					$('title').value = 'Sunset Ridge'
+					$('location').checked = true
+					$('saved').checked = false
+					$('scene').selectedIndex = 0
+					updateCard()
+				}
+				$('resetDemo').onclick = () => {
+					resetCard()
+					environment.forEach(button => toggle(button, false))
+					syncEnv()
+					$('tool').selectedIndex = 0
+					$('cut').value = 48
+					mode = 'swipe'
+					selectTab(tabs[0])
+					$('notice').textContent = 'Demo reset'
+				}
+				$('inspect').onclick = () => {
+					const control = $('bookmark')
+					$('auditResult').textContent =
+						`✓ ${control.localName} · "${control.getAttribute('aria-label')}"\n  aria-pressed: ${pressed(control)}`
+				}
+				modes.forEach(
+					button =>
+						(button.onclick = () => {
+							mode = button.dataset.mode
+							compare()
+						}),
+				)
+				$('cut').oninput = compare
+				$('accept').onclick = () => {
+					accepted = !accepted
+					compare()
+				}
+
+				const example = 'trails/featured'
+				function callArgs() {
+					const night = $('scene').value === 'Night'
+					switch ($('tool').value) {
+						case 'glimpse_set_controls':
+							return { example, props: { scene: night ? 'Sunrise' : 'Night' } }
+						case 'glimpse_set_env':
+							return { theme: pressed($('theme')) ? 'light' : 'dark' }
+						case 'glimpse_edit_example':
+							return { example, framework: 'html', source: '<strong>Pine Valley</strong>' }
+						case 'glimpse_accept_baseline':
+							return { id: `${example}::react::light-ltr` }
+						default:
+							return { example }
+					}
+				}
+				function showCall() {
+					$('args').textContent = JSON.stringify(callArgs(), null, 1)
+					$('result').textContent = ''
+				}
+				$('tool').onchange = showCall
+				$('run').onclick = () => {
+					const args = callArgs()
+					let message = 'Demo applied'
+					switch ($('tool').value) {
+						case 'glimpse_set_controls':
+							$('scene').value = args.props.scene
+							updateCard()
+							break
+						case 'glimpse_set_env':
+							toggle($('theme'), args.theme === 'dark')
+							syncEnv()
+							break
+						case 'glimpse_reset_controls':
+							resetCard()
+							break
+						case 'glimpse_open_example':
+							selectTab(tabs[0])
+							return
+						case 'glimpse_audit_a11y':
+							selectTab($('a11yTab'))
+							$('inspect').click()
+							return
+						case 'glimpse_edit_example':
+							$('title').value = 'Pine Valley'
+							updateCard()
+							message = 'Live edit · simulated'
+							break
+						case 'glimpse_accept_baseline':
+							accepted = true
+							message = 'Dev only · simulated'
+							break
+					}
+					showCall()
+					$('result').textContent = message
+				}
+
+				const recipes = {
+					start: [$('guide').textContent, $('cmd').textContent],
+					build: [
+						'Build the static site in glimpse-dist. Print the bundled Agent Skill to give your agent the authoring workflow.',
+						'npx glimpse build\nnpx glimpse skill',
+					],
+					checks: [
+						'Use Chrome or Chromium. Run npx glimpse snapshot once to set your baseline, then check each change.',
+						'npm i -D axe-core\nnpx glimpse audit --fail-on serious\nnpx glimpse diff --fail-on-diff',
+					],
+				}
+				const recipeButtons = all('[data-recipe]')
+				recipeButtons.forEach(
+					button =>
+						(button.onclick = () => {
+							const [guide, commands] = recipes[button.dataset.recipe]
+							$('guide').textContent = guide
+							$('cmd').replaceChildren()
+							commands.split('\n').forEach((line, i) => {
+								const span = document.createElement('span')
+								span.textContent = line
+								if (i) $('cmd').append('\n')
+								$('cmd').append(span)
+							})
+							recipeButtons.forEach(b => toggle(b, b === button))
+						}),
+				)
+				all('[data-copy]').forEach(button => {
+					const label = button.querySelector('.copy span')
+					const originalLabel = label?.textContent
+					let timer
+					button.onclick = async () => {
+						const source = $(button.dataset.copy)
+						const link = source.querySelector('a')
+						const text = link ? `${source.innerText}\n\n${link.href}` : source.innerText
+						let copied = false
+						try {
+							await navigator.clipboard.writeText(text)
+							copied = true
+						} catch {
+							const selection = window.getSelection()
+							selection.selectAllChildren(source)
+							const copyText = event => {
+								event.clipboardData.setData('text/plain', text)
+								event.preventDefault()
+							}
+							document.addEventListener('copy', copyText)
+							try {
+								copied = document.execCommand('copy')
+							} catch {}
+							document.removeEventListener('copy', copyText)
+							if (copied) selection.removeAllRanges()
+						}
+						const icon = button.querySelector('use')
+						$('notice').textContent = copied
+							? 'Copied to clipboard'
+							: 'Text selected. Use your copy shortcut.'
+						if (copied) {
+							icon.setAttribute('href', '#check')
+							if (button.closest('.agent') && !reducedMotion.matches) {
+								$('dither').animate(
+									{ maskPosition: ['0% 0', '100% 0'], opacity: [0, 0.46, 0.32, 0] },
+									{ duration: 680, easing: 'ease-out' },
+								)
+							}
+						}
+						if (label) label.textContent = copied ? 'Copied' : 'Selected'
+						clearTimeout(timer)
+						timer = setTimeout(() => {
+							icon.setAttribute('href', '#duplicate')
+							if (label) label.textContent = originalLabel
+							$('notice').textContent = ''
+						}, 1800)
+					}
+				})
+			})()
+		</script>
+	</body>
+</html>

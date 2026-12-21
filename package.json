@@ -1,0 +1,113 @@
+{
+  "name": "@workday/glimpse",
+  "version": "1.0.0",
+  "description": "Fast, framework-agnostic component viewer, docs site, and visual/behavioral diff tool.",
+  "author": "Workday, Inc. (https://www.workday.com)",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/Workday/Glimpse#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Workday/Glimpse.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Workday/Glimpse/issues"
+  },
+  "sideEffects": false,
+  "keywords": [
+    "component-viewer",
+    "documentation",
+    "docs",
+    "markdown",
+    "visual-regression",
+    "accessibility",
+    "a11y",
+    "webmcp",
+    "design-system",
+    "rolldown"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "glimpse": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./renderer": {
+      "types": "./dist/renderers/contract.d.ts",
+      "default": "./dist/renderers/contract.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "skills",
+    "ARCHITECTURE.md",
+    "LICENSE",
+    "THIRD-PARTY-LICENSES",
+    "assets/glimpse.svg"
+  ],
+  "scripts": {
+    "clean": "node -e \"for (const d of ['dist', '.glimpse-cache']) require('node:fs').rmSync(d, { recursive: true, force: true })\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json && node scripts/check-packages.mjs --public-types && node scripts/build-shell.mjs && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
+    "prepublishOnly": "npm run build && npm run check-package",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint --type-aware --deny-warnings",
+    "format": "prettier --config=./.prettierrc.cjs --ignore-path=./.prettierignore \"**/*.{?(c|m)+(j|t)s?(x),json,md?(x)}\" --write",
+    "format:check": "prettier --config=./.prettierrc.cjs --ignore-path=./.prettierignore \"**/*.{?(c|m)+(j|t)s?(x),json,md?(x)}\" --check",
+    "test": "vitest run",
+    "test:tear": "tear test --runs 200",
+    "test:unit": "vitest run --exclude test/capture.test.ts",
+    "test:browser": "node -e \"const path = require('node:path'); const { spawnSync } = require('node:child_process'); const bin = path.join(path.dirname(require.resolve('vitest/package.json')), 'vitest.mjs'); const r = spawnSync(process.execPath, [bin, 'run', 'test/capture.test.ts', ...process.argv.slice(1)], { stdio: 'inherit', env: { ...process.env, GLIMPSE_REQUIRE_BROWSER: '1' } }); process.exit(r.status ?? 1)\" --",
+    "check-package": "node scripts/check-packages.mjs",
+    "demo:dev": "node -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, ['../dist/cli.js', 'dev'], { cwd: 'demo', stdio: 'inherit' }); process.exit(r.status ?? 1)\"",
+    "demo:build": "node -e \"const { spawnSync } = require('node:child_process'); const r = spawnSync(process.execPath, ['../dist/cli.js', 'build', '--base', '/Glimpse/demo/'], { cwd: 'demo', stdio: 'inherit' }); process.exit(r.status ?? 1)\"",
+    "check": "npm run typecheck && npm run lint && npm run test && npm run build && npm run check-package"
+  },
+  "dependencies": {
+    "rolldown": "^1.5.0"
+  },
+  "peerDependencies": {
+    "axe-core": ">=4.0.0",
+    "react": ">=18.0.0",
+    "react-dom": ">=18.0.0"
+  },
+  "peerDependenciesMeta": {
+    "axe-core": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@anomaly/tear": "^0.3.1 || ^0.4.0",
+    "@types/node": "24.19.5",
+    "@types/react": "18.3.32",
+    "@types/react-dom": "18.3.7",
+    "@ui-sdk/core": "0.1.0-beta.25",
+    "@ui-sdk/web": "0.1.0-beta.25",
+    "axe-core": "4.14.1",
+    "happy-dom": "21.0.4",
+    "oxlint": "1.98.0",
+    "oxlint-tsgolint": "7.0.2009",
+    "prettier": "3.10.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "sucrase": "^3.35.1",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}

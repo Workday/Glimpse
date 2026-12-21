@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability
+    url: https://github.com/Workday/Glimpse/security/advisories/new
+    about: Please report security issues privately via GitHub Security Advisories.
+  - name: Documentation & Architecture
+    url: https://github.com/Workday/Glimpse#readme
+    about: Check the README and ARCHITECTURE.md for configuration, CLI flags, and trust boundaries.

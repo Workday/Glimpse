@@ -1,0 +1,547 @@
+:root {
+	--glimpse-font-sans:
+		ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, system-ui, sans-serif;
+	--glimpse-font-mono:
+		ui-monospace, 'SF Mono', 'JetBrains Mono', 'Cascadia Code', Menlo, Consolas, monospace;
+
+	--glimpse-text-2xs: 11px;
+	--glimpse-text-xs: 12px;
+	--glimpse-text-sm: 13px;
+	--glimpse-text-md: 14px;
+	--glimpse-text-lg: 16px;
+	--glimpse-text-xl: 20px;
+	--glimpse-text-2xl: 32px;
+	--glimpse-leading-tight: 1.25;
+	--glimpse-leading: 1.6;
+
+	--glimpse-space-1: 4px;
+	--glimpse-space-2: 8px;
+	--glimpse-space-3: 12px;
+	--glimpse-space-4: 16px;
+	--glimpse-space-5: 24px;
+	--glimpse-space-6: 32px;
+	--glimpse-space-7: 48px;
+	--glimpse-space-8: 64px;
+
+	--glimpse-radius-sm: 6px;
+	--glimpse-radius-md: 8px;
+	--glimpse-radius-lg: 12px;
+	--glimpse-radius-pill: 999px;
+
+	--glimpse-accent-seed: #e5531a;
+	--glimpse-neutral-seed: #928e83;
+
+	--glimpse-bg: oklch(from var(--glimpse-neutral-seed) 0.97 min(c, 0.0054) h);
+	--glimpse-surface: oklch(from var(--glimpse-neutral-seed) 0.985 min(c, 0.0041) h);
+	--glimpse-surface-raised: #ffffff;
+	--glimpse-surface-sunken: oklch(from var(--glimpse-neutral-seed) 0.946 min(c, 0.0083) h);
+	--glimpse-border: oklch(from var(--glimpse-neutral-seed) 0.907 min(c, 0.0125) h);
+	--glimpse-border-strong: oklch(from var(--glimpse-neutral-seed) 0.842 min(c, 0.017) h);
+	--glimpse-ink: oklch(from var(--glimpse-neutral-seed) 0.213 min(c, 0.0078) h);
+	--glimpse-ink-muted: oklch(from var(--glimpse-neutral-seed) 0.453 min(c, 0.0148) h);
+	--glimpse-ink-subtle: oklch(from var(--glimpse-neutral-seed) 0.461 min(c, 0.0166) h);
+	--glimpse-accent: oklch(from var(--glimpse-accent-seed) clamp(0.45, l, 0.64) min(c, 0.2) h);
+	--glimpse-accent-ink: oklch(from var(--glimpse-accent-seed) min(l, 0.46) min(c, 0.15) h);
+	--glimpse-accent-soft: color-mix(in srgb, var(--glimpse-accent) 11%, transparent);
+	--glimpse-success: #156e3a;
+	--glimpse-danger: #b4281d;
+	--glimpse-warning: #854c00;
+	--glimpse-success-soft: color-mix(in srgb, var(--glimpse-success) 12%, transparent);
+	--glimpse-danger-soft: color-mix(in srgb, var(--glimpse-danger) 11%, transparent);
+	--glimpse-canvas-dot: oklch(from var(--glimpse-neutral-seed) 0.882 min(c, 0.0168) h);
+	--glimpse-focus: var(--glimpse-accent-ink);
+	--glimpse-scrollbar-thumb: color-mix(in srgb, var(--glimpse-ink) 18%, transparent);
+	--glimpse-scrollbar-thumb-hover: color-mix(in srgb, var(--glimpse-ink) 34%, transparent);
+	--glimpse-scrim: color-mix(in srgb, var(--glimpse-ink) 32%, transparent);
+
+	--glimpse-shadow-sm:
+		0 1px 0 color-mix(in srgb, var(--glimpse-ink) 4%, transparent),
+		0 1px 2px color-mix(in srgb, var(--glimpse-ink) 6%, transparent);
+	--glimpse-shadow-md:
+		0 1px 1px color-mix(in srgb, var(--glimpse-ink) 4%, transparent),
+		0 8px 24px -8px color-mix(in srgb, var(--glimpse-ink) 20%, transparent);
+	--glimpse-shadow-lg:
+		0 2px 4px color-mix(in srgb, var(--glimpse-ink) 5%, transparent),
+		0 28px 64px -16px color-mix(in srgb, var(--glimpse-ink) 35%, transparent);
+
+	--glimpse-nav-w: 264px;
+	--glimpse-rail-w: 56px;
+	--glimpse-drawer-w: 436px;
+	--glimpse-dock-lane: 56px;
+	--glimpse-content-w: 860px;
+	--glimpse-doc-w: var(--glimpse-content-w);
+	--glimpse-aside-w: 228px;
+	--glimpse-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--glimpse-duration: 180ms;
+	--glimpse-dock-label: 'Light · LTR · Fluid';
+
+	color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+	--glimpse-bg: oklch(from var(--glimpse-neutral-seed) 0.163 min(c, 0.0021) h);
+	--glimpse-surface: oklch(from var(--glimpse-neutral-seed) 0.186 min(c, 0.002) h);
+	--glimpse-surface-raised: oklch(from var(--glimpse-neutral-seed) 0.217 min(c, 0.0038) h);
+	--glimpse-surface-sunken: oklch(from var(--glimpse-neutral-seed) 0.144 min(c, 0.0022) h);
+	--glimpse-border: oklch(from var(--glimpse-neutral-seed) 0.264 min(c, 0.0074) h);
+	--glimpse-border-strong: oklch(from var(--glimpse-neutral-seed) 0.333 min(c, 0.0106) h);
+	--glimpse-ink: oklch(from var(--glimpse-neutral-seed) 0.937 min(c, 0.0096) h);
+	--glimpse-ink-muted: oklch(from var(--glimpse-neutral-seed) 0.722 min(c, 0.0146) h);
+	--glimpse-ink-subtle: oklch(from var(--glimpse-neutral-seed) 0.647 min(c, 0.0167) h);
+	--glimpse-accent: oklch(from var(--glimpse-accent-seed) clamp(0.68, l, 0.76) min(c, 0.19) h);
+	--glimpse-accent-ink: oklch(from var(--glimpse-accent-seed) max(l, 0.77) min(c, 0.14) h);
+	--glimpse-success: #4cc27e;
+	--glimpse-danger: #ff6d61;
+	--glimpse-warning: #e0a443;
+	--glimpse-canvas-dot: oklch(from var(--glimpse-neutral-seed) 0.256 min(c, 0.0075) h);
+	--glimpse-scrim: rgb(0 0 0 / 0.55);
+	--glimpse-shadow-sm: 0 1px 0 rgb(0 0 0 / 0.4);
+	--glimpse-shadow-md: 0 1px 1px rgb(0 0 0 / 0.4), 0 10px 30px -10px rgb(0 0 0 / 0.75);
+	--glimpse-shadow-lg: 0 2px 4px rgb(0 0 0 / 0.4), 0 30px 80px -12px rgb(0 0 0 / 0.85);
+	--glimpse-dock-label: 'Dark · LTR · Fluid';
+	color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	height: 100%;
+	background: var(--glimpse-bg);
+	color: var(--glimpse-ink);
+	font-family: var(--glimpse-font-sans);
+	font-size: var(--glimpse-text-md);
+	line-height: var(--glimpse-leading);
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+a {
+	color: inherit;
+}
+
+:focus-visible {
+	outline: 2px solid var(--glimpse-focus);
+	outline-offset: 2px;
+}
+
+.skip-link {
+	position: fixed;
+	top: var(--glimpse-space-2);
+	left: var(--glimpse-space-2);
+	z-index: 1000;
+	padding: var(--glimpse-space-2) var(--glimpse-space-3);
+	border-radius: var(--glimpse-radius-sm);
+	background: var(--glimpse-surface-raised);
+	color: var(--glimpse-ink);
+	border: 1px solid var(--glimpse-border-strong);
+	box-shadow: var(--glimpse-shadow-md);
+	font: 600 var(--glimpse-text-xs) / 1.2 var(--glimpse-font-sans);
+	text-decoration: none;
+	transform: translateY(-200%);
+}
+
+.skip-link:focus {
+	transform: translateY(0);
+}
+
+::-webkit-scrollbar {
+	width: 10px;
+	height: 10px;
+}
+
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+	background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+	border: 2px solid transparent;
+	border-radius: var(--glimpse-radius-pill);
+	background-color: var(--glimpse-scrollbar-thumb);
+	background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+	background-color: var(--glimpse-scrollbar-thumb-hover);
+}
+
+@supports not selector(::-webkit-scrollbar) {
+	* {
+		scrollbar-width: thin;
+		scrollbar-color: var(--glimpse-scrollbar-thumb) transparent;
+	}
+}
+
+[hidden] {
+	display: none !important;
+}
+
+[hidden]:not(.shell-backdrop),
+[hidden] :is(.doc-main, .doc-aside) {
+	view-transition-name: none !important;
+}
+
+.mono {
+	font-family: var(--glimpse-font-mono);
+	font-size: 0.92em;
+}
+
+.subtle {
+	color: var(--glimpse-ink-subtle);
+}
+
+.grow {
+	flex: 1;
+}
+
+.sr-only {
+	position: fixed;
+	top: 0;
+	left: 0;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+	pointer-events: none;
+}
+
+.icon {
+	flex: none;
+	display: block;
+}
+
+html:has(.app),
+body:has(.app) {
+	overflow: hidden;
+}
+
+.app {
+	position: relative;
+	--nav-col: var(--glimpse-nav-w);
+	--drawer-col: 0px;
+	display: grid;
+	grid-template-columns: var(--nav-col) minmax(0, 1fr) var(--drawer-col);
+	grid-template-rows: minmax(0, 1fr) var(--glimpse-dock-lane);
+	grid-template-areas:
+		'nav stage drawer'
+		'nav lane drawer';
+	height: 100dvh;
+	overflow: hidden;
+}
+
+.app[data-nav='rail'],
+:root[data-glimpse-nav='rail'] .app:not([data-hydrated]) {
+	--nav-col: var(--glimpse-rail-w);
+}
+
+.app:not([data-drawer='closed']),
+:root[data-glimpse-drawer] .app:not([data-hydrated]) {
+	--drawer-col: var(--glimpse-drawer-w);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	@view-transition {
+		navigation: auto;
+	}
+
+	.app > .nav {
+		view-transition-name: glimpse-nav;
+	}
+
+	.app > .dock {
+		view-transition-name: glimpse-dock;
+	}
+
+	.app[data-drawer='closed'] > .drawer {
+		view-transition-name: none;
+	}
+
+	.app:not([data-drawer='closed']) > .drawer,
+	:root[data-glimpse-drawer] .app:not([data-hydrated]) > .drawer {
+		view-transition-name: glimpse-drawer;
+	}
+
+	.doc-layout > .doc-main {
+		view-transition-name: glimpse-doc-main;
+	}
+
+	.doc-aside {
+		view-transition-name: glimpse-doc-aside;
+	}
+
+	.app > .shell-backdrop[hidden] {
+		view-transition-name: none;
+	}
+
+	@media (max-width: 900px) {
+		.app > .shell-backdrop:not([hidden]),
+		:root[data-glimpse-drawer] .app:not([data-hydrated]) > .shell-backdrop {
+			view-transition-name: glimpse-backdrop;
+		}
+
+		:root::view-transition-group(glimpse-dock) {
+			z-index: 10;
+		}
+
+		:root::view-transition-group(glimpse-backdrop) {
+			z-index: 11;
+		}
+
+		:root::view-transition-group(glimpse-drawer),
+		:root::view-transition-group(glimpse-focus-drawer) {
+			z-index: 12;
+		}
+
+		:root:has(.app[data-hydrated][data-nav='open'])::view-transition-group(glimpse-nav) {
+			z-index: 12;
+		}
+	}
+
+	:root::view-transition-group(*) {
+		animation-name: none;
+	}
+
+	:root::view-transition-old(root),
+	:root::view-transition-old(glimpse-nav),
+	:root::view-transition-old(glimpse-dock),
+	:root::view-transition-old(glimpse-backdrop),
+	:root::view-transition-old(glimpse-drawer) {
+		animation: none;
+		display: none;
+	}
+
+	:root::view-transition-new(root),
+	:root::view-transition-new(glimpse-nav),
+	:root::view-transition-new(glimpse-dock),
+	:root::view-transition-new(glimpse-backdrop),
+	:root::view-transition-new(glimpse-drawer) {
+		animation: none;
+	}
+
+	:root::view-transition-old(glimpse-doc-main) {
+		animation: glimpse-doc-out 150ms ease-out both;
+	}
+
+	:root::view-transition-new(glimpse-doc-main) {
+		animation: glimpse-doc-in 150ms ease-out both;
+	}
+
+	:root::view-transition-group(glimpse-doc-aside) {
+		animation-duration: 120ms;
+	}
+
+	.stage::view-transition-group(*),
+	.stage::view-transition-old(*),
+	.stage::view-transition-new(*) {
+		animation-duration: 150ms;
+	}
+
+	:root[data-glimpse-vt] .specimen[data-active] .specimen-resizable {
+		view-transition-name: glimpse-focus-specimen;
+	}
+
+	:root[data-glimpse-vt] .app[data-mode='focus'] .doc-main {
+		view-transition-name: none;
+	}
+
+	:root[data-glimpse-vt$='-focus'] .focus-bar {
+		view-transition-name: glimpse-focus-bar;
+	}
+
+	:root[data-glimpse-vt$='-focus'] .focus-ruler {
+		view-transition-name: glimpse-focus-ruler;
+	}
+
+	:root[data-glimpse-vt$='-focus'] .app[data-mode='focus'] > .drawer {
+		view-transition-name: glimpse-focus-drawer;
+	}
+
+	:root[data-glimpse-vt]::view-transition-group(glimpse-focus-specimen) {
+		z-index: 2;
+	}
+
+	:root[data-glimpse-vt]::view-transition-old(glimpse-focus-specimen),
+	:root[data-glimpse-vt]::view-transition-new(glimpse-focus-specimen) {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+		object-position: top left;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-group(glimpse-focus-specimen) {
+		animation-name: revert;
+		animation-duration: 300ms;
+		animation-timing-function: var(--glimpse-ease);
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-image-pair(glimpse-focus-specimen) {
+		overflow: clip;
+		border-radius: 4px;
+		isolation: isolate;
+		animation: glimpse-focus-lift 300ms ease-in-out both;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-old(glimpse-focus-specimen),
+	:root[data-glimpse-vt$='-focus']::view-transition-new(glimpse-focus-specimen) {
+		mix-blend-mode: plus-lighter;
+		animation: glimpse-focus-in 90ms 70ms linear both;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-old(glimpse-focus-specimen) {
+		animation-direction: reverse;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-group(glimpse-nav) {
+		--focus-offset: -20px 0;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-group(glimpse-doc-main),
+	:root[data-glimpse-vt$='-focus']::view-transition-group(glimpse-doc-aside) {
+		--focus-scale: 0.985;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-group(glimpse-focus-bar) {
+		--focus-offset: 0 -12px;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-group(glimpse-focus-ruler) {
+		--focus-scale: 0.94 1;
+	}
+
+	:root[data-glimpse-vt$='-focus']::view-transition-group(glimpse-focus-drawer) {
+		--focus-offset: 0 24px;
+	}
+
+	:root[data-glimpse-vt='enter-focus']::view-transition-old(glimpse-nav),
+	:root[data-glimpse-vt='enter-focus']::view-transition-old(glimpse-doc-main),
+	:root[data-glimpse-vt='enter-focus']::view-transition-old(glimpse-doc-aside),
+	:root[data-glimpse-vt='exit-focus']::view-transition-old(glimpse-focus-bar),
+	:root[data-glimpse-vt='exit-focus']::view-transition-old(glimpse-focus-ruler),
+	:root[data-glimpse-vt='exit-focus']::view-transition-old(glimpse-focus-drawer) {
+		display: block;
+		animation: glimpse-focus-in 200ms ease-in reverse both;
+	}
+
+	:root[data-glimpse-vt='exit-focus']::view-transition-new(glimpse-nav),
+	:root[data-glimpse-vt='exit-focus']::view-transition-new(glimpse-doc-main),
+	:root[data-glimpse-vt='exit-focus']::view-transition-new(glimpse-doc-aside),
+	:root[data-glimpse-vt='enter-focus']::view-transition-new(glimpse-focus-bar),
+	:root[data-glimpse-vt='enter-focus']::view-transition-new(glimpse-focus-ruler),
+	:root[data-glimpse-vt='enter-focus']::view-transition-new(glimpse-focus-drawer) {
+		animation: glimpse-focus-in 260ms 40ms var(--glimpse-ease) both;
+	}
+
+	:root[data-glimpse-vt^='step-'] .focus-title {
+		view-transition-name: glimpse-focus-title;
+	}
+
+	:root[data-glimpse-vt='step-next'] {
+		--step-direction: 1;
+	}
+
+	:root[data-glimpse-vt='step-prev'] {
+		--step-direction: -1;
+	}
+
+	:root[data-glimpse-vt^='step-']::view-transition-group(glimpse-focus-title) {
+		--step-distance: 8px;
+	}
+
+	:root[data-glimpse-vt^='step-']::view-transition-old(glimpse-focus-title),
+	:root[data-glimpse-vt^='step-']::view-transition-new(glimpse-focus-title) {
+		width: 100%;
+		height: 100%;
+		object-fit: none;
+		object-position: left center;
+	}
+
+	:root[data-glimpse-vt^='step-']::view-transition-old(glimpse-focus-specimen),
+	:root[data-glimpse-vt^='step-']::view-transition-old(glimpse-focus-title) {
+		--focus-offset: calc(-1 * var(--step-direction) * var(--step-distance, 32px));
+		animation: glimpse-focus-in 180ms ease-in reverse both;
+	}
+
+	:root[data-glimpse-vt^='step-']::view-transition-new(glimpse-focus-specimen),
+	:root[data-glimpse-vt^='step-']::view-transition-new(glimpse-focus-title) {
+		--focus-offset: calc(var(--step-direction) * var(--step-distance, 32px));
+		animation: glimpse-focus-in 180ms var(--glimpse-ease) both;
+	}
+
+	:root[data-glimpse-focus]
+		.app:not([data-hydrated])
+		:is(.nav, .dock, .drawer, .shell-backdrop, .doc-main, .doc-aside),
+	.app[data-mode='focus'] :is(.nav, .dock, .doc-aside),
+	:root[data-glimpse-reduce-motion]
+		:is(.nav, .dock, .drawer, .shell-backdrop, .doc-main, .doc-aside),
+	:root[data-glimpse-reduce-motion]
+		:is(.focus-bar, .focus-title, .focus-ruler, .specimen-resizable) {
+		view-transition-name: none !important;
+	}
+
+	:root[data-glimpse-reduce-motion]::view-transition-group(*),
+	:root[data-glimpse-reduce-motion]::view-transition-image-pair(*),
+	:root[data-glimpse-reduce-motion]::view-transition-old(*),
+	:root[data-glimpse-reduce-motion]::view-transition-new(*) {
+		animation: none !important;
+	}
+}
+
+@keyframes glimpse-focus-in {
+	from {
+		opacity: 0;
+		translate: var(--focus-offset, 0);
+		scale: var(--focus-scale, 1);
+	}
+}
+
+@keyframes glimpse-focus-lift {
+	50% {
+		box-shadow: var(--glimpse-shadow-lg);
+	}
+}
+
+@keyframes glimpse-doc-out {
+	to {
+		opacity: 0;
+		translate: 0 -4px;
+	}
+}
+
+@keyframes glimpse-doc-in {
+	from {
+		opacity: 0;
+		translate: 0 4px;
+	}
+}
+
+:root[data-glimpse-drawer='diff'] .app:not([data-hydrated]) .doc-view {
+	display: none;
+}
+
+:root[data-glimpse-drawer='diff'] .app:not([data-hydrated]) :is(.doc-main, .doc-aside) {
+	view-transition-name: none;
+}
+
+.stage {
+	grid-area: stage;
+	position: relative;
+	overflow: auto;
+	overscroll-behavior: contain;
+	container-type: inline-size;
+	scroll-behavior: smooth;
+	scroll-padding-top: var(--glimpse-space-5);
+}
+
+.stage:focus {
+	outline: none;
+}

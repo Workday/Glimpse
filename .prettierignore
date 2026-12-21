@@ -1,0 +1,12 @@
+dist/
+node_modules/
+.glimpse-cache/
+.tmp/
+glimpse-dist/
+package-lock.json
+LICENSE
+THIRD-PARTY-LICENSES
+site/
+site-dist/
+demo/glimpse-dist/
+demo/.glimpse-cache/

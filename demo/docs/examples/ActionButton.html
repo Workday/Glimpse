@@ -1,0 +1,15 @@
+<div class="demo-row">
+	<button
+		type="button"
+		class="demo-btn"
+		data-variant="primary"
+		data-size="md"
+		onclick="
+			const next = Number(this.dataset.clicks || 0) + 1
+			this.dataset.clicks = String(next)
+			this.textContent = 'Save changes (' + next + ')'
+		"
+	>
+		Save changes
+	</button>
+</div>
