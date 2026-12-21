@@ -47,7 +47,7 @@ jobs:
           cp -R demo/glimpse-dist site-dist/demo
           cp demo/THIRD-PARTY-LICENSES site-dist/demo/THIRD-PARTY-LICENSES
 
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site-dist
