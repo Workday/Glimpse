@@ -48,7 +48,7 @@ jobs:
           cp demo/THIRD-PARTY-LICENSES site-dist/demo/THIRD-PARTY-LICENSES
 
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site-dist
       - id: deployment
