@@ -96,7 +96,7 @@
     "@anomaly/tear": "^0.3.1 || ^0.4.0",
     "@types/node": "24.19.5",
     "@types/react": "18.3.32",
-    "@types/react-dom": "18.3.7",
+    "@types/react-dom": "19.3.0",
     "@ui-sdk/core": "0.1.0-beta.25",
     "@ui-sdk/web": "0.1.0-beta.25",
     "axe-core": "4.14.1",
@@ -105,7 +105,7 @@
     "oxlint-tsgolint": "7.0.2009",
     "prettier": "3.10.2",
     "react": "18.3.1",
-    "react-dom": "18.3.1",
+    "react-dom": "19.3.1",
     "sucrase": "^3.35.1",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
