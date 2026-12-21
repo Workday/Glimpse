@@ -201,9 +201,13 @@ function stubProcessGroupAlive(pid: number) {
 	}
 }
 
+const IS_WIN32 = process.platform === 'win32'
+const executableTarget = (fake: string) => (IS_WIN32 ? process.execPath : fake)
+
 describe('findChrome', () => {
 	it('validates explicit and environment-provided executables', async () => {
-		const { root, binary } = await fakeChrome()
+		const { root, binary: fakeBinary } = await fakeChrome()
+		const binary = executableTarget(fakeBinary)
 		await expect(findChrome('--remote-debugging-port=1')).rejects.toThrow('Invalid --chrome')
 		await expect(findChrome(path.join(root, 'plain.txt'))).rejects.toThrow(
 			'--chrome is not an executable file',
@@ -221,37 +225,39 @@ describe('findChrome', () => {
 	})
 })
 
-it('explains local rendering differences only when the CI opt-out is unset', async () => {
-	const { binary, root } = await fakeChrome('fail')
-	vi.stubEnv('GLIMPSE_CHROME', binary)
-	const target = {
-		example: 'button',
-		framework: 'wc',
-		environment: ENVIRONMENTS[0],
-		manifestHash: 'hash',
-		states: [],
-	}
-	const messages: string[] = []
-	const capture = () =>
-		captureTargets([target], {
-			siteDir: root,
-			basePath: '/',
-			store: root,
-			log: message => messages.push(message),
-		})
+describe.skipIf(IS_WIN32)('local Chrome notice', () => {
+	it('explains local rendering differences only when the CI opt-out is unset', async () => {
+		const { binary, root } = await fakeChrome('fail')
+		vi.stubEnv('GLIMPSE_CHROME', binary)
+		const target = {
+			example: 'button',
+			framework: 'wc',
+			environment: ENVIRONMENTS[0],
+			manifestHash: 'hash',
+			states: [],
+		}
+		const messages: string[] = []
+		const capture = () =>
+			captureTargets([target], {
+				siteDir: root,
+				basePath: '/',
+				store: root,
+				log: message => messages.push(message),
+			})
 
-	vi.stubEnv('GLIMPSE_CHROME_PINNED', undefined)
-	await expect(capture()).rejects.toThrow('Chrome exited before DevTools was ready')
-	expect(messages).toEqual([expect.stringMatching(/Chrome versions.*operating systems/)])
-	expect(messages[0]).not.toMatch(/pinned|GLIMPSE_CHROME/i)
+		vi.stubEnv('GLIMPSE_CHROME_PINNED', undefined)
+		await expect(capture()).rejects.toThrow('Chrome exited before DevTools was ready')
+		expect(messages).toEqual([expect.stringMatching(/Chrome versions.*operating systems/)])
+		expect(messages[0]).not.toMatch(/pinned|GLIMPSE_CHROME/i)
 
-	vi.stubEnv('GLIMPSE_CHROME_PINNED', '1')
-	messages.length = 0
-	await expect(capture()).rejects.toThrow('Chrome exited before DevTools was ready')
-	expect(messages).toEqual([])
+		vi.stubEnv('GLIMPSE_CHROME_PINNED', '1')
+		messages.length = 0
+		await expect(capture()).rejects.toThrow('Chrome exited before DevTools was ready')
+		expect(messages).toEqual([])
+	})
 })
 
-describe('launchChrome', () => {
+describe.skipIf(IS_WIN32)('launchChrome', () => {
 	it('launches isolated headless Chrome with only allowlisted env vars and removes its profile on close', async () => {
 		const { binary, launched } = await fakeChrome()
 		for (const name of [
@@ -438,54 +444,56 @@ function fakeChildProcess(pid: number, exitOnKill = false) {
 }
 
 describe('terminate', () => {
-	it('stops a cooperative child with SIGTERM', async () => {
-		const child = spawnNode("console.log('ready'); setInterval(() => {}, 1000)")
-		await output(child.stdout, 'ready')
-		const exited = exitSignal(child)
-		await terminate(child)
-		expect(await exited).toBe('SIGTERM')
-	})
-
-	it('escalates to SIGKILL after the grace window when SIGTERM is ignored', async () => {
-		const child = spawnNode(
-			"process.on('SIGTERM', () => console.log('ignored')); console.log('ready'); setInterval(() => {}, 1000)",
-		)
-		await output(child.stdout, 'ready')
-		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-		const exited = exitSignal(child)
-		const ignored = output(child.stdout, 'ignored')
-		const stopping = terminate(child)
-		await ignored
-		expect(child.exitCode).toBeNull()
-		vi.advanceTimersByTime(2_000)
-		expect(await exited).toBe('SIGKILL')
-		await stopping
-	})
-
-	it('bounds post-SIGKILL waiting and still cleans up profile and proxy if process group stays alive', async () => {
-		const { binary, launched } = await fakeChrome()
-		const chrome = await launchChrome(binary, { allowHostPort: '127.0.0.1:43210' })
-		const { pid, argv } = await launched()
-		const profileDir = userDataDir(argv)
-		const stub = stubProcessGroupAlive(pid)
-		vi.useFakeTimers({
-			toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+	describe.skipIf(IS_WIN32)('POSIX signals and process groups', () => {
+		it('stops a cooperative child with SIGTERM', async () => {
+			const child = spawnNode("console.log('ready'); setInterval(() => {}, 1000)")
+			await output(child.stdout, 'ready')
+			const exited = exitSignal(child)
+			await terminate(child)
+			expect(await exited).toBe('SIGTERM')
 		})
-		try {
-			let done = false
-			const closing = (async () => {
-				await chrome.close()
-				done = true
-			})()
-			await vi.advanceTimersByTimeAsync(KILL_GRACE_MS)
-			expect(done).toBe(false)
-			await vi.advanceTimersByTimeAsync(POST_KILL_TIMEOUT_MS)
-			await closing
-			expect(done).toBe(true)
-			await expect(stat(profileDir)).rejects.toThrow('ENOENT')
-		} finally {
-			stub.restore()
-		}
+
+		it('escalates to SIGKILL after the grace window when SIGTERM is ignored', async () => {
+			const child = spawnNode(
+				"process.on('SIGTERM', () => console.log('ignored')); console.log('ready'); setInterval(() => {}, 1000)",
+			)
+			await output(child.stdout, 'ready')
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+			const exited = exitSignal(child)
+			const ignored = output(child.stdout, 'ignored')
+			const stopping = terminate(child)
+			await ignored
+			expect(child.exitCode).toBeNull()
+			vi.advanceTimersByTime(2_000)
+			expect(await exited).toBe('SIGKILL')
+			await stopping
+		})
+
+		it('bounds post-SIGKILL waiting and still cleans up profile and proxy if process group stays alive', async () => {
+			const { binary, launched } = await fakeChrome()
+			const chrome = await launchChrome(binary, { allowHostPort: '127.0.0.1:43210' })
+			const { pid, argv } = await launched()
+			const profileDir = userDataDir(argv)
+			const stub = stubProcessGroupAlive(pid)
+			vi.useFakeTimers({
+				toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+			})
+			try {
+				let done = false
+				const closing = (async () => {
+					await chrome.close()
+					done = true
+				})()
+				await vi.advanceTimersByTimeAsync(KILL_GRACE_MS)
+				expect(done).toBe(false)
+				await vi.advanceTimersByTimeAsync(POST_KILL_TIMEOUT_MS)
+				await closing
+				expect(done).toBe(true)
+				await expect(stat(profileDir)).rejects.toThrow('ENOENT')
+			} finally {
+				stub.restore()
+			}
+		})
 	})
 
 	it('terminates the Windows process tree with taskkill directly without parent-only SIGTERM', async () => {

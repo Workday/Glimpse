@@ -549,11 +549,14 @@ describe.concurrent('build', () => {
 		expect((await readdir(root)).filter(n => n.startsWith('.glimpse-staging-'))).toEqual([])
 	})
 
-	it('leaves outDir traversable by other users (0755)', async () => {
-		const root = await createProject(BUTTON_PROJECT)
-		const { outDir } = await buildProject(root)
-		expect((await stat(outDir)).mode & 0o777).toBe(0o755)
-	})
+	it.skipIf(process.platform === 'win32')(
+		'leaves outDir traversable by other users (0755)',
+		async () => {
+			const root = await createProject(BUTTON_PROJECT)
+			const { outDir } = await buildProject(root)
+			expect((await stat(outDir)).mode & 0o777).toBe(0o755)
+		},
+	)
 
 	it('reports doc errors with the file name', async () => {
 		const root = await createProject({ 'a.glimpse.md': '```glimpse\nsrc: ./missing/Thing\n```\n' })
@@ -998,16 +1001,24 @@ describe.concurrent('incremental build cache', () => {
 		).resolves.toContain('json-v2')
 	})
 
-	it('skips FIFOs and oversized files while hashing instead of stalling or loading them', async () => {
+	it('skips oversized files while hashing instead of loading them', async () => {
 		const root = await createProject({ 'big.bin': '', 'ok.ts': 'export {}\n' })
-		await promisify(execFile)('mkfifo', [path.join(root, 'pipe.ts')])
 		await truncate(path.join(root, 'big.bin'), 26 * 1024 * 1024)
 		const hasher = new FileHasher(root)
-		await expect(hasher.hash(path.join(root, 'pipe.ts'))).resolves.toBeNull()
 		await expect(hasher.hash(path.join(root, 'big.bin'))).resolves.toBeNull()
-		await expect(readRegularFile(path.join(root, 'pipe.ts'))).resolves.toBeNull()
 		await expect(hasher.hash(path.join(root, 'ok.ts'))).resolves.toMatch(/^[0-9a-f]{64}$/)
 	})
+
+	it.skipIf(process.platform === 'win32')(
+		'skips FIFOs while hashing instead of stalling',
+		async () => {
+			const root = await createProject({ 'ok.ts': 'export {}\n' })
+			await promisify(execFile)('mkfifo', [path.join(root, 'pipe.ts')])
+			const hasher = new FileHasher(root)
+			await expect(hasher.hash(path.join(root, 'pipe.ts'))).resolves.toBeNull()
+			await expect(readRegularFile(path.join(root, 'pipe.ts'))).resolves.toBeNull()
+		},
+	)
 
 	it('normalizes the serialized v4 cache module table, cleanly rebuilds legacy v3 caches, and skips CSS/asset false invalidation', async () => {
 		const root = await createProject({

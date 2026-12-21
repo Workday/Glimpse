@@ -385,13 +385,11 @@ describe('dev server', () => {
 			path.join(outside, 'secret.txt'),
 			path.join(root, '.glimpse-cache/dev/site/leak.txt'),
 		)
-		await run('mkfifo', [path.join(root, '.glimpse-cache/dev/site/pipe.txt')])
 		for (const probe of [
 			'/../../package.json',
 			'/%2e%2e/%2e%2e/package.json',
 			'/..%2f..%2fpackage.json',
 			'/leak.txt',
-			'/pipe.txt',
 			'/chunks',
 		]) {
 			const res = await rawGet(url, probe)
@@ -400,6 +398,13 @@ describe('dev server', () => {
 		expect((await rawGet(url, '/%E0%A4%A')).status).toBe(400)
 		expect((await rawGet(url, '/%00')).status).toBe(400)
 		expect((await rawGet(url, '/', 'POST')).status).toBe(405)
+	})
+
+	it.skipIf(process.platform === 'win32')('refuses to serve FIFOs', async ({ onTestFinished }) => {
+		const { root, url } = await start(onTestFinished)
+		await run('mkfifo', [path.join(root, '.glimpse-cache/dev/site/pipe.txt')])
+		const res = await rawGet(url, '/pipe.txt')
+		expect([res.status, res.body]).toEqual([404, 'Not found'])
 	})
 
 	it('rebuilds on change and tells open pages to reload over SSE', async ({ onTestFinished }) => {
