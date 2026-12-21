@@ -4,15 +4,38 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 5
     groups:
+      ui-sdk:
+        patterns:
+          - '@ui-sdk/*'
+      react:
+        patterns:
+          - 'react'
+          - 'react-dom'
+          - '@types/react'
+          - '@types/react-dom'
+      oxlint:
+        patterns:
+          - 'oxlint'
+          - 'oxlint-tsgolint'
       dev-dependencies:
         dependency-type: development
         update-types:
           - minor
           - patch
-    open-pull-requests-limit: 5
+        exclude-patterns:
+          - 'typescript'
+    ignore:
+      - dependency-name: 'typescript'
+        update-types:
+          - 'version-update:semver-major'
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    groups:
+      github-actions:
+        patterns:
+          - '*'
