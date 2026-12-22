@@ -36,6 +36,7 @@ import { createDevFeature } from '../src/shell/dev.js'
 import { KEY_HINT_DELAY_MS } from '../src/shell/key-hints.js'
 import { decodePage, isShellData } from '../src/shell/page.js'
 import { buildCommands, runCommand } from '../src/shell/palette.js'
+import { buildEditorUri } from '../src/shell/editor.js'
 import { resolveCanvasUrl } from '../src/shell/specimen.js'
 import { renderSpecDoc } from '../src/spec-doc.js'
 import { BUTTON_PROJECT } from './fixtures.js'
@@ -4513,7 +4514,9 @@ describe('open in local editor', () => {
 
 		const docSource = must(document.querySelector<HTMLButtonElement>('.meta-strip .source-link'))
 		docSource.click()
-		expect(opened).toEqual([`vscode://file${root}/docs/button.glimpse.md`])
+		expect(opened).toEqual([
+			buildEditorUri({ editor: 'vscode', template: '', root, file: 'docs/button.glimpse.md' }),
+		])
 	})
 
 	it('opens the selected file in the configured editor from the Focus mode Code tab and offers inline setup when unconfigured', async () => {

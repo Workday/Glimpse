@@ -111,7 +111,13 @@ function exportTargets(value) {
 	return []
 }
 
-const DOC_FILES = ['ARCHITECTURE.md', 'LICENSE', 'THIRD-PARTY-LICENSES', 'assets/glimpse.svg']
+const DOC_FILES = [
+	'ARCHITECTURE.md',
+	'LICENSE',
+	'THIRD-PARTY-LICENSES',
+	'assets/banner.svg',
+	'assets/glimpse.svg',
+]
 const expectedFiles = ['dist', 'skills', ...DOC_FILES]
 if (JSON.stringify(pkg.files) !== JSON.stringify(expectedFiles))
 	fail(`package.json "files" must be ${JSON.stringify(expectedFiles)}`)

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { access, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
 	type DevExternal,
@@ -15,6 +15,7 @@ import {
 	isWithin,
 	ownModule,
 	readRegularFile,
+	renameWithRetry,
 	toPosix,
 } from './paths.js'
 import { isSafeChunkPath } from './playground-manifest.js'
@@ -340,7 +341,7 @@ export class BuildCache {
 		const tmp = `${this.indexFile}.${process.pid}.${randomUUID()}.tmp`
 		try {
 			await writeFile(tmp, JSON.stringify(index))
-			await rename(tmp, this.indexFile)
+			await renameWithRetry(tmp, this.indexFile)
 		} catch (error) {
 			await rm(tmp, { force: true }).catch(() => {})
 			throw error

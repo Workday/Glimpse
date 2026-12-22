@@ -35,10 +35,16 @@ jobs:
           fi
 
       - run: npm run format:check
-      - run: npm run check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit
+      - run: npm run build
+      - run: npm run check-package
+      - run: npm run test:browser -- --maxConcurrency=1
         env:
           GLIMPSE_CHROME_NO_SANDBOX: '1'
-          GLIMPSE_REQUIRE_BROWSER: '1'
+          DBUS_SESSION_BUS_ADDRESS: ''
+          XDG_CACHE_HOME: /tmp/glimpse-cache
       - run: npm run test:tear
 
       - name: Publish to npm

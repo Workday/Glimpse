@@ -1,3 +1,7 @@
+<div align="left">
+  <img src="./assets/banner.svg" width="100%" alt="Glimpse: component docs, in focus">
+</div>
+
 # <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> @workday/glimpse
 
 Fast, framework-agnostic component viewer, static docs site, accessibility auditor, and

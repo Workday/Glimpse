@@ -219,6 +219,26 @@ async function writeChunks(
 
 const tempFilePath = (dir: string) => path.join(dir, `.glimpse-${process.pid}-${randomUUID()}.tmp`)
 
+const WINDOWS_RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
+
+export async function renameWithRetry(from: string, to: string): Promise<void> {
+	const maxAttempts = process.platform === 'win32' ? 6 : 1
+	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+		try {
+			await rename(from, to)
+			return
+		} catch (error) {
+			const code = errorCode(error)
+			if (attempt >= maxAttempts || !code || !WINDOWS_RENAME_RETRY_CODES.has(code)) {
+				throw error
+			}
+			await new Promise<void>(resolve => {
+				setTimeout(resolve, attempt * 15)
+			})
+		}
+	}
+}
+
 export interface WriteAtomicOptions {
 	signal?: AbortSignal | undefined
 }
@@ -279,7 +299,7 @@ export async function writeFileAtomicInside(
 			await fh.close()
 			fh = undefined
 		}
-		await rename(tmp, targetPath)
+		await renameWithRetry(tmp, targetPath)
 		renamed = true
 	} finally {
 		await fh?.close().catch(() => {})
