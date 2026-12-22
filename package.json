@@ -33,7 +33,7 @@
     "access": "public"
   },
   "bin": {
-    "glimpse": "./dist/cli.js"
+    "glimpse": "dist/cli.js"
   },
   "exports": {
     ".": {
