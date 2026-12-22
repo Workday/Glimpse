@@ -12,7 +12,7 @@ boundaries or [try the interactive overview](https://workday.github.io/Glimpse/)
 Install @workday/glimpse, run `npx glimpse skill` (or read node_modules/@workday/glimpse/skills/glimpse/SKILL.md) to learn how it works, then set up Glimpse component docs, interactive zero-boilerplate examples, and accessibility/visual checks in this repository.
 ```
 
-## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt="">  What you get
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> What you get
 
 - **Plain Markdown docs (`**/*.glimpse.md`)** — embed live previews with `glimpse` fences; no MDX
   compiler, no stories DSL, and no Glimpse imports inside example files.
