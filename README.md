@@ -1,8 +1,6 @@
 <div align="left">
-  <img src="./assets/banner.svg" width="100%" alt="Glimpse: component docs, in focus">
+  <img src="./assets/banner.svg" width="100%" alt="@workday/glimpse Glimpse: component docs, in focus">
 </div>
-
-# <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> @workday/glimpse
 
 Fast, framework-agnostic component viewer, static docs site, accessibility auditor, and
 visual/behavioral diff engine. See [`ARCHITECTURE.md`](./ARCHITECTURE.md) for architectural
@@ -14,7 +12,7 @@ boundaries or [try the interactive overview](https://workday.github.io/Glimpse/)
 Install @workday/glimpse, run `npx glimpse skill` (or read node_modules/@workday/glimpse/skills/glimpse/SKILL.md) to learn how it works, then set up Glimpse component docs, interactive zero-boilerplate examples, and accessibility/visual checks in this repository.
 ```
 
-## What you get
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> What you get
 
 - **Plain Markdown docs (`**/*.glimpse.md`)** — embed live previews with `glimpse` fences; no MDX
   compiler, no stories DSL, and no Glimpse imports inside example files.
@@ -34,7 +32,7 @@ Install @workday/glimpse, run `npx glimpse skill` (or read node_modules/@workday
 - **Tiny footprint** — Node `>=22.12.0` ESM CLI with a single required runtime dependency
   (`rolldown`).
 
-## Quickstart
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Quickstart
 
 ```sh
 npm i -D @workday/glimpse
@@ -47,7 +45,7 @@ npx glimpse snapshot                   # capture visual + behavioral baseline in
 npx glimpse diff                       # compare against baseline into <outDir>/glimpse-diff.json
 ```
 
-## Where live edits run
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Where live edits run
 
 - **Local development.** Run only code you trust. On loopback, `glimpse dev` compiles edits on the
   server and mounts them on a separate preview origin. Only the shell origin can frame the canvas
@@ -60,7 +58,7 @@ npx glimpse diff                       # compare against baseline into <outDir>/
   shell's DOM or storage. A strict CSP blocks script-initiated network requests and remote resource
   loads. The shell communicates with the edited preview over a `MessageChannel`.
 
-## Agent skill
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Agent skill
 
 Glimpse ships an [Agent Skill](./skills/glimpse/SKILL.md) at `skills/glimpse/SKILL.md`. Print it
 from anywhere with no repo checkout:
@@ -76,7 +74,7 @@ plan a pilot, and migrate in phases. Run `glimpse skill --list` to see all bundl
 npx -y @workday/glimpse skill migrate-storybook
 ```
 
-## Authoring
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Authoring
 
 Docs are `**/*.glimpse.md` files (Markdown + optional YAML frontmatter). Embed examples with
 `glimpse` fences; they remain valid Markdown on GitHub and in editors:
@@ -245,7 +243,7 @@ include:        # optional ordered list of project-relative doc paths
 
 The sidebar and `llms.txt` always stay complete regardless of homepage curation.
 
-## CLI & flags
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> CLI & flags
 
 | Command        | Description                                                                      |
 | -------------- | -------------------------------------------------------------------------------- |
@@ -306,7 +304,7 @@ CLI usage or invalid option errors.
 - `GLIMPSE_CHROME_NO_SANDBOX` — Set to `1` to pass `--no-sandbox` to headless Chrome (needed inside
   unprivileged Linux containers that lack user namespaces).
 
-## Two-tier change tracking & accessibility auditing
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Two-tier change tracking & accessibility auditing
 
 `glimpse snapshot` and `glimpse diff` track rendered appearance and interactive behavior across four
 environments (`light-ltr`, `dark-ltr`, `light-rtl`, `dark-rtl` at `1280×800`):
@@ -341,7 +339,7 @@ Use `glimpse snapshot --audit` to save `glimpse-a11y.json` in the baseline direc
 `glimpse audit --baseline <dir>` and `glimpse diff --audit` can reuse matching results and write the
 current report to `<outDir>/glimpse-a11y.json`.
 
-## WebMCP, `window.$glimpse` & `window.glimpseAgent`
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> WebMCP, `window.$glimpse` & `window.glimpseAgent`
 
 ### Enabling native WebMCP in your MCP client
 
@@ -424,7 +422,7 @@ The workbench exposes `snapshot`, `query` and `act` only while the active previe
 refs and valid action names. Declared states can also use `- act: ref` or
 `- act: { ref, action, args }` to call `window.glimpseAgent.act(...)`.
 
-## Configuration (optional)
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Configuration (optional)
 
 ```ts
 // glimpse.config.ts
@@ -486,7 +484,7 @@ Configure Cursor, VS Code, Zed, or a custom URI template under **Environment →
 inline **Editor** setup in Focus Mode's **Code** tab) to open example, doc, and spec files directly
 in your editor. In `glimpse dev`, the project root is detected automatically.
 
-## Output
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Output
 
 - `canvas.html?id=<exampleId>&fw=<framework>&theme=light|dark&dir=ltr|rtl` — standalone isolated
   canvas driven over a validated `postMessage` bridge (`glimpse:mount`, `glimpse:set-props`,

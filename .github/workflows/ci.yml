@@ -14,8 +14,91 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.detect.outputs.code }}
+      format: ${{ steps.detect.outputs.format }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify changed files
+        id: detect
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          emit() {
+            echo "$1=$2"
+            echo "$1=$2" >> "$GITHUB_OUTPUT"
+          }
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            emit code true
+            emit format true
+            exit 0
+          fi
+
+          diff_range=""
+          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]] && git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+            diff_range="${PR_BASE_SHA}...HEAD"
+          elif [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
+            diff_range="${BEFORE_SHA}..HEAD"
+          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+            diff_range="HEAD~1..HEAD"
+          fi
+
+          if [[ -z "$diff_range" ]]; then
+            emit code true
+            emit format true
+            exit 0
+          fi
+
+          code=false
+          format=false
+          while IFS= read -r file; do
+            [[ -z "$file" ]] && continue
+            echo "  changed: $file"
+            if [[ "$file" =~ \.([cm]?[jt]sx?|json|mdx?)$ ]]; then
+              format=true
+            fi
+            # Explicit allow-list of prose-only docs that do not affect build, tests, skills, or demo.
+            if ! [[ "$file" =~ ^(README\.md|ARCHITECTURE\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|SECURITY\.md|LICENSE|THIRD-PARTY-LICENSES|\.github/ISSUE_TEMPLATE/.*|\.github/PULL_REQUEST_TEMPLATE\.md)$ ]]; then
+              code=true
+            fi
+          done < <(git diff --name-only "$diff_range")
+
+          emit code "$code"
+          emit format "$format"
+
+  format:
+    name: Format check
+    needs: changes
+    if: needs.changes.outputs.format == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: npm install --no-audit --no-fund
+      - run: npm run format:check
+
   verify:
     name: Verify (${{ matrix.os }}, Node ${{ matrix.node }})
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
@@ -33,10 +116,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
 
       - run: npm install --no-audit --no-fund
-
-      - run: npm run format:check
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
-
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:unit
@@ -48,6 +127,8 @@ jobs:
 
   browser:
     name: Browser capture tests (Ubuntu, Node 24)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
