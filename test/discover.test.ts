@@ -3,6 +3,7 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { loadConfig } from '../src/config.js'
 import { discoverDocs, discoverHome, discoverSkills, discoverVariants } from '../src/discover.js'
+import { toPosix } from '../src/paths.js'
 import { createProject } from './helpers.js'
 
 describe('discoverDocs', () => {
@@ -44,7 +45,10 @@ describe('discoverDocs', () => {
 		await symlink(root, path.join(root, 'loop/back'))
 		const config = await loadConfig({ root })
 		const docs = await discoverDocs(config)
-		expect(docs.map(d => path.relative(root, d))).toEqual(['a.glimpse.md', 'docs/b.glimpse.md'])
+		expect(docs.map(d => toPosix(path.relative(root, d)))).toEqual([
+			'a.glimpse.md',
+			'docs/b.glimpse.md',
+		])
 	})
 
 	it('matches **, single-segment *, ?, {a,b}, ./ prefixes, and regex metacharacters', async () => {
@@ -73,7 +77,7 @@ describe('discoverDocs', () => {
 			].join('\n'),
 		})
 		const docs = await discoverDocs(await loadConfig({ root }))
-		expect(docs.map(d => path.relative(root, d))).toEqual([
+		expect(docs.map(d => toPosix(path.relative(root, d)))).toEqual([
 			'a/1.md',
 			'b/x.md',
 			'deep/er/nested.glimpse.md',
@@ -117,7 +121,7 @@ describe('discoverDocs', () => {
 		const home = await discoverHome(config)
 		expect(home).toBe(path.join(root, 'index.glimpse.md'))
 		const docs = await discoverDocs(config)
-		expect(docs.map(d => path.relative(root, d))).toEqual([
+		expect(docs.map(d => toPosix(path.relative(root, d)))).toEqual([
 			'packages/ui/Button.glimpse.md',
 			'packages/ui/index.glimpse.md',
 		])

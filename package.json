@@ -54,6 +54,7 @@
     "ARCHITECTURE.md",
     "LICENSE",
     "THIRD-PARTY-LICENSES",
+    "assets/banner.svg",
     "assets/glimpse.svg"
   ],
   "scripts": {

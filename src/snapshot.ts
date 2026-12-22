@@ -56,7 +56,13 @@ import {
 import { GlimpseError, abortError, throwIfAborted } from './errors.js'
 import { isId } from './ids.js'
 import type { Manifest } from './manifest.js'
-import { isWithin, readRegularFileInside, resolveInside, writeFileAtomicInside } from './paths.js'
+import {
+	isWithin,
+	readRegularFileInside,
+	resolveInside,
+	toPosix,
+	writeFileAtomicInside,
+} from './paths.js'
 import { MAX_STATES_PER_EXAMPLE } from './runtime/protocol.js'
 import { MAX_STATIC_FILE_BYTES } from './static.js'
 
@@ -299,7 +305,7 @@ export function formatDiffReport(report: DiffReport): string {
 
 async function readSnapshot(dir: string, projectRoot: string): Promise<Snapshot | null> {
 	const file = path.join(dir, SNAPSHOT_FILE)
-	const label = path.relative(projectRoot, file)
+	const label = toPosix(path.relative(projectRoot, file))
 	const info = await lstat(file).catch(() => null)
 	if (!info) return null
 	const data = await readRegularFileInside(dir, file, MAX_SNAPSHOT_BYTES)
@@ -422,7 +428,7 @@ async function collect(
 	throwIfAborted(signal)
 	if (mode === 'diff' && !baseline)
 		throw new GlimpseError(
-			`No baseline at ${path.relative(config.root, path.join(baselineDir, SNAPSHOT_FILE))}; run "glimpse snapshot" first`,
+			`No baseline at ${toPosix(path.relative(config.root, path.join(baselineDir, SNAPSHOT_FILE)))}; run "glimpse snapshot" first`,
 		)
 	const baselineAudit = withAudit
 		? await readBaselineAudit(

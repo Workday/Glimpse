@@ -18,6 +18,7 @@ import {
 	isWithin,
 	readRegularFileInside,
 	resolveInside,
+	toPosix,
 	writeFileAtomicInside,
 } from './paths.js'
 import { describeStep } from './runtime/interact.js'
@@ -1443,7 +1444,7 @@ export async function prepareSite(
 		}
 	}
 	const manifestFile = path.join(config.outDir, MANIFEST_FILE)
-	const label = path.relative(config.root, manifestFile)
+	const label = toPosix(path.relative(config.root, manifestFile))
 	const outStat = await lstat(config.outDir).catch(() => null)
 	if (!outStat) throw new GlimpseError(`No built site at ${label}; run "glimpse build" first`)
 	if (outStat.isSymbolicLink() || !outStat.isDirectory()) {

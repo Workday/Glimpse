@@ -6,6 +6,7 @@ import { build } from '../src/build.js'
 import { loadConfig } from '../src/config.js'
 import { type DevServer, startDevServer } from '../src/dev.js'
 import { discoverDocs, discoverSkills } from '../src/discover.js'
+import { toPosix } from '../src/paths.js'
 import { loadProject } from '../src/project.js'
 import { githubRepo, installCommand, parseSkill } from '../src/skill.js'
 import { BUTTON_PROJECT } from './fixtures.js'
@@ -179,8 +180,8 @@ describe('discoverSkills', () => {
 		})
 		const config = await loadConfig({ root })
 		const [docs, skills] = await Promise.all([discoverDocs(config), discoverSkills(config)])
-		expect(docs.map(f => path.relative(root, f))).toEqual(['docs/button.glimpse.md'])
-		expect(skills.map(f => path.relative(root, f))).toEqual([
+		expect(docs.map(f => toPosix(path.relative(root, f)))).toEqual(['docs/button.glimpse.md'])
+		expect(skills.map(f => toPosix(path.relative(root, f)))).toEqual([
 			'skills/forms/acme-forms/SKILL.md',
 			'skills/sol-loop/SKILL.md',
 		])
