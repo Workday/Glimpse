@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { access, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import {
 	type DevExternal,
@@ -15,6 +15,7 @@ import {
 	isWithin,
 	ownModule,
 	readRegularFile,
+	renameWithRetry,
 	toPosix,
 } from './paths.js'
 import { isSafeChunkPath } from './playground-manifest.js'
@@ -57,30 +58,6 @@ interface CacheIndex {
 	units: Record<string, SerializedUnitRecord>
 }
 
-const WINDOWS_RENAME_RETRY_CODES = new Set(['EPERM', 'EBUSY', 'EACCES'])
-
-async function renameWithRetry(from: string, to: string): Promise<void> {
-	const maxAttempts = process.platform === 'win32' ? 6 : 1
-	for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-		try {
-			await rename(from, to)
-			return
-		} catch (error) {
-			const code =
-				typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
-			if (
-				attempt >= maxAttempts ||
-				typeof code !== 'string' ||
-				!WINDOWS_RENAME_RETRY_CODES.has(code)
-			) {
-				throw error
-			}
-			await new Promise<void>(resolve => {
-				setTimeout(resolve, attempt * 15)
-			})
-		}
-	}
-}
 const OWN_DIR = path.dirname(ownModule('paths'))
 const MAX_FS_CONCURRENCY = 64
 
