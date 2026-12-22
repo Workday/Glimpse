@@ -128,6 +128,8 @@ for (const target of [...exportTargets(pkg.exports), pkg.main, pkg.types]) {
 }
 
 for (const [name, rel] of Object.entries(pkg.bin ?? {})) {
+	// npm publish silently drops bin entries that start with "./"; npm pack keeps them.
+	if (rel.startsWith('./')) fail(`bin "${name}" must not start with "./": ${rel}`)
 	if (!(await exists(rel))) {
 		fail(`bin "${name}" missing: ${rel}`)
 		continue
