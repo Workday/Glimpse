@@ -1,6 +1,6 @@
 {
   "name": "@workday/glimpse",
-  "version": "1.0.1",
+  "version": "1.0.0",
   "description": "Fast, framework-agnostic component viewer, docs site, and visual/behavioral diff tool.",
   "author": "Workday, Inc. (https://www.workday.com)",
   "license": "Apache-2.0",
