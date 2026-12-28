@@ -308,14 +308,23 @@ function shellPage(
 		.join('')
 	const nav = renderStaticNav(docs, currentDoc, root, config.title)
 	const pageTitle = escapeHtml(title === config.title ? title : `${title} · ${config.title}`)
+	const siteName = escapeHtml(config.title)
 	const description = (currentDoc && docDescription(currentDoc)) ?? config.description?.trim()
-	const metadata = description
-		? [
-				`<meta name="description" content="${escapeHtml(description)}">`,
-				`<meta property="og:title" content="${pageTitle}">`,
-				`<meta property="og:description" content="${escapeHtml(description)}">`,
-			].join('\n')
-		: ''
+	const escapedDescription = description ? escapeHtml(description) : null
+	const metadata = [
+		...(escapedDescription ? [`<meta name="description" content="${escapedDescription}">`] : []),
+		'<meta property="og:type" content="website">',
+		`<meta property="og:site_name" content="${siteName}">`,
+		`<meta property="og:title" content="${pageTitle}">`,
+		...(escapedDescription
+			? [`<meta property="og:description" content="${escapedDescription}">`]
+			: []),
+		'<meta name="twitter:card" content="summary">',
+		`<meta name="twitter:title" content="${pageTitle}">`,
+		...(escapedDescription
+			? [`<meta name="twitter:description" content="${escapedDescription}">`]
+			: []),
+	].join('\n')
 	const warmData =
 		docPreloads && (docPreloads.warmScripts?.length ?? 0) > 0
 			? `\n<script type="application/json" id="glimpse-warm">${inlineJson({
