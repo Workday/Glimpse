@@ -160,10 +160,18 @@ export function controlsPanel(ctx: Ctx): HTMLElement {
 		}
 		const variant = specimen?.liveVariant()
 		const controls = variant?.controls ?? []
-		if (!specimen) return commit(emptyState('No example selected'))
-		if (!specimen.iframe) return commit(emptyState('This example has no live preview'))
-		if (controls.length === 0)
-			return commit(emptyState('No controls', 'Props with default values appear here.'))
+		if (!specimen) {
+			commit(emptyState('No example selected'))
+			return
+		}
+		if (!specimen.iframe) {
+			commit(emptyState('This example has no live preview'))
+			return
+		}
+		if (controls.length === 0) {
+			commit(emptyState('No controls', 'Props with default values appear here.'))
+			return
+		}
 		const props = {
 			...Object.fromEntries(controls.map(c => [c.name, c.default ?? null])),
 			...specimen.props(),
@@ -252,7 +260,10 @@ export function controlsPanel(ctx: Ctx): HTMLElement {
 	const reconcile = () => {
 		const specimen = ctx.active()
 		const key = `${specimen?.example.id ?? ''}:${specimen?.liveFramework ?? ''}`
-		if (!specimen || key !== renderedFor || fields.size === 0) return render(true)
+		if (!specimen || key !== renderedFor || fields.size === 0) {
+			render(true)
+			return
+		}
 		const props = specimen.props()
 		const focused = document.activeElement
 		reconciling = true

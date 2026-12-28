@@ -31,9 +31,15 @@ export async function serveStatic(
 ): Promise<void> {
 	const target = pathname.endsWith('/') ? `${pathname}index.html` : pathname
 	const candidate = path.join(root, target)
-	if (!isWithin(root, candidate)) return sendText(res, 404, 'Not found')
+	if (!isWithin(root, candidate)) {
+		sendText(res, 404, 'Not found')
+		return
+	}
 	const opened = await openRegularFileInside(root, candidate, MAX_STATIC_FILE_BYTES)
-	if (!opened) return sendText(res, 404, 'Not found')
+	if (!opened) {
+		sendText(res, 404, 'Not found')
+		return
+	}
 
 	const { handle, path: file, size } = opened
 	if (req.destroyed || res.destroyed || res.writableEnded) {

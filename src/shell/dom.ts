@@ -195,10 +195,12 @@ export async function copyText(text: string | Promise<string>): Promise<void> {
 				return
 			} catch {
 				const content = await blob
-				return copyText(await content.text())
+				await copyText(await content.text())
+				return
 			}
 		}
-		return copyText(await text)
+		await copyText(await text)
+		return
 	}
 	try {
 		await navigator.clipboard.writeText(text)

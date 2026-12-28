@@ -91,11 +91,14 @@ export function interactionsPanel(
 				if (ctx.store.get().drawer === 'interactions') animateDirectionalSwap(content, 6, direction)
 			}
 		}
-		if (!specimen) return commit(emptyState('No example selected'))
+		if (!specimen) {
+			commit(emptyState('No example selected'))
+			return
+		}
 		const live = specimen.iframe !== null
 		const { states } = specimen.example
-		if (states.length === 0)
-			return commit(
+		if (states.length === 0) {
+			commit(
 				emptyState(
 					'No interaction states',
 					'Add ',
@@ -105,6 +108,8 @@ export function interactionsPanel(
 				section('Accessibility', axTree(ctx.inspection)),
 				inspectButton(live),
 			)
+			return
+		}
 		const saved = selectedByExample.get(specimen.example.id)
 		const selected = saved && states.some(s => s.name === saved) ? saved : (states[0]?.name ?? null)
 		if (selected) selectedByExample.set(specimen.example.id, selected)
