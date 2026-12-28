@@ -43,6 +43,7 @@ jobs:
           rm -rf site-dist
           mkdir -p site-dist
           cp site/index.html site-dist/index.html
+          cp site/social-preview.png site-dist/social-preview.png
           cp LICENSE site-dist/LICENSE
           cp -R demo/glimpse-dist site-dist/demo
           cp demo/THIRD-PARTY-LICENSES site-dist/demo/THIRD-PARTY-LICENSES
