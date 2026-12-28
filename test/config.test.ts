@@ -187,4 +187,35 @@ describe('loadConfig', () => {
 			expect(() => validateBasePath(bad)).toThrow(/Invalid base path/)
 		}
 	})
+
+	it('validates and normalizes siteUrl and ogImage options', async () => {
+		const relativeImg = await createProject({
+			'glimpse.config.mjs':
+				"export default { siteUrl: 'https://docs.example.com/ui/', ogImage: '/social.png' }\n",
+		})
+		const loaded = await loadConfig({ root: relativeImg })
+		expect(loaded.siteUrl).toBe('https://docs.example.com/ui')
+		expect(loaded.ogImage).toBe('https://docs.example.com/ui/social.png')
+
+		const absoluteImg = await createProject({
+			'glimpse.config.mjs': "export default { ogImage: 'https://cdn.example.com/card.png' }\n",
+		})
+		const loadedAbs = await loadConfig({ root: absoluteImg })
+		expect(loadedAbs.siteUrl).toBeUndefined()
+		expect(loadedAbs.ogImage).toBe('https://cdn.example.com/card.png')
+
+		for (const [snippet, pattern] of [
+			["{ siteUrl: 'ftp://example.com' }", /http\(s\) URL/],
+			["{ siteUrl: 'https://user:pass@example.com' }", /credentials/],
+			["{ siteUrl: 'https://example.com/?a=1' }", /query, or hash/],
+			["{ ogImage: 'social.png' }", /requires "siteUrl"/],
+			["{ siteUrl: 'https://example.com', ogImage: '../secret.png' }", /\.\./],
+			["{ siteUrl: 'https://example.com', ogImage: 'javascript:alert(1)' }", /http\(s\) URL/],
+		] as const) {
+			const bad = await createProject({
+				'glimpse.config.mjs': `export default ${snippet}\n`,
+			})
+			await expect(loadConfig({ root: bad })).rejects.toThrow(pattern)
+		}
+	})
 })

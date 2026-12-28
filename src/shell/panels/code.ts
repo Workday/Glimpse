@@ -77,10 +77,11 @@ export function codePanel(
 			hideSetup()
 		}
 	})
+	const retry = h('button', { type: 'button', class: 'button small', hidden: true }, 'Retry')
 	const body = h(
 		'div',
 		{ class: 'panel focus-source' },
-		h('div', { class: 'panel-actions' }, files, open, copy),
+		h('div', { class: 'panel-actions' }, files, open, copy, retry),
 		setup,
 		h('pre', { tabindex: 0 }, code),
 	)
@@ -104,13 +105,24 @@ export function codePanel(
 		files.replaceChildren()
 		copy.disabled = true
 		open.disabled = true
+		retry.hidden = true
 		code.textContent = 'Loading source…'
 		const load = async () => {
-			await s.ensureSource()
+			try {
+				await s.ensureSource()
+			} catch (error) {
+				if (token !== sequence) return
+				const reason = error instanceof Error ? error.message : String(error)
+				code.textContent = `Could not load source: ${reason}`
+				retry.hidden = false
+				return
+			}
 			if (token !== sequence) return
 			const variant = s.variant()
 			if (!variant || !variant.source) {
-				code.textContent = 'Could not load source'
+				const reason = s.sourceError?.()
+				code.textContent = reason ? `Could not load source: ${reason}` : 'Could not load source'
+				retry.hidden = false
 				return
 			}
 			const list = [{ path: variant.file, source: variant.source }, ...(variant.relatedFiles ?? [])]
@@ -121,6 +133,7 @@ export function codePanel(
 		}
 		void load()
 	}
+	retry.addEventListener('click', () => render())
 	ctx.on('active', render)
 	ctx.on('edit', render)
 	ctx.on('editor-setup', () => {

@@ -19,6 +19,7 @@ export interface SpecimenSourceLoader {
 	isDocLoaded(docId: string): boolean
 	loadDocSources(docId: string): Promise<boolean>
 	hasLoadedSource(exampleId: string, framework: string): boolean
+	lastError?(docId: string): string | null
 	registerSourceSync(docId: string, sync: () => void): void
 }
 
@@ -46,6 +47,7 @@ export function createDocSources(
 	}
 	const data: ShellData = { ...original, examples: normalizedExamples }
 	const docSourcePromises = new Map<string, Promise<boolean>>()
+	const docSourceErrors = new Map<string, string>()
 	const docSourceSyncs = new Map<string, (() => void)[]>()
 	const sourceUrlOf = (docId: string) =>
 		`${page.root}${docSourcePath(docId)}?v=${encodeURIComponent(page.dataVersion)}`
@@ -64,9 +66,11 @@ export function createDocSources(
 		const targetDoc = data.docs.find(d => d.id === docId)
 		if (!targetDoc) return Promise.resolve(false)
 		const pending = (async (): Promise<boolean> => {
+			docSourceErrors.delete(docId)
 			try {
 				const raw = await fetchJson(sourceUrlOf(docId))
 				if (!isDocSources(raw)) {
+					docSourceErrors.set(docId, 'Invalid source response')
 					docSourcePromises.delete(docId)
 					return false
 				}
@@ -89,7 +93,8 @@ export function createDocSources(
 				const loaded = isDocLoaded(docId)
 				if (!loaded) docSourcePromises.delete(docId)
 				return loaded
-			} catch {
+			} catch (error) {
+				docSourceErrors.set(docId, error instanceof Error ? error.message : String(error))
 				docSourcePromises.delete(docId)
 				return false
 			}
@@ -101,6 +106,7 @@ export function createDocSources(
 		isDocLoaded,
 		loadDocSources: ensureDocSources,
 		hasLoadedSource: (exampleId, framework) => loadedSources.has(sourceKey(exampleId, framework)),
+		lastError: docId => docSourceErrors.get(docId) ?? null,
 		registerSourceSync: (docId, sync) => {
 			let list = docSourceSyncs.get(docId)
 			if (!list) {

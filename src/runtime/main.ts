@@ -24,6 +24,7 @@ export interface SandboxBootOptions {
 	env: CanvasEnv
 	fit: boolean
 	simulateLinks: boolean
+	wrap?: boolean
 }
 
 function importModule(url: string): Promise<Record<string, unknown>> {
@@ -59,6 +60,7 @@ export async function bootSandbox(options: SandboxBootOptions): Promise<void> {
 	}
 	await canvas.mountSandbox({
 		simulateLinks: options.simulateLinks,
+		...(options.wrap === false ? { wrap: false } : {}),
 		id: options.exampleId,
 		framework: options.framework,
 		renderer,

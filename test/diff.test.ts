@@ -4,7 +4,13 @@ import { runInNewContext } from 'node:vm'
 import { describe, it, expect, vi, onTestFinished } from 'vitest'
 import { runCli } from '../src/cli.js'
 import { loadConfig } from '../src/config.js'
-import { compareImages, diffEntryId, decodeDiffReport, pixelDiff } from '../src/shell/diff.js'
+import {
+	compareImages,
+	diffEntryId,
+	decodeDiffReport,
+	pixelDiff,
+	resolveDiffState,
+} from '../src/shell/diff.js'
 import {
 	acceptBaseline,
 	acceptBaselines,
@@ -262,12 +268,27 @@ describe('capture through CDP', () => {
 		const config = await project()
 		const { shots } = browser(0, false)
 		const base = await snapshot(config, { concurrency: 1 })
-		expect(shots).toEqual([42, 42, 42, 42])
+		expect(shots).toEqual([42, 42, 42, 42, 42, 42, 42, 42])
 		expect(base.published).toBe(false)
 		await expect(readFile(base.file)).rejects.toMatchObject({ code: 'ENOENT' })
 		await writeFile(base.file, formatSnapshot(base.snapshot))
 		const entry = must(base.snapshot.entries[0])
-		expect(entry.states).toEqual([{ name: 'Pressed', status: 'failed', visual: null }])
+		const failedState = must(entry.states?.[0])
+		expect(failedState.name).toBe('Pressed')
+		expect(failedState.status).toBe('failed')
+		expect(failedState.visual?.hash).toMatch(/^[a-f0-9]{64}$/)
+		expect(failedState.visual?.path).toMatch(/\.webp$/)
+		// Legacy snapshots storing visual: null on failed states still decode cleanly.
+		const legacyDecoded = decodeSnapshot({
+			...base.snapshot,
+			entries: [
+				{ ...entry, states: [{ name: 'Pressed', status: 'failed', visual: null }] },
+				...base.snapshot.entries.slice(1),
+			],
+		})
+		expect(legacyDecoded?.entries[0]?.states).toEqual([
+			{ name: 'Pressed', status: 'failed', visual: null },
+		])
 		const stderr = vi.fn<(msg: string) => void>()
 		expect(
 			await runCli(['diff', '--fail-on-diff', '--no-build', '--concurrency', '1'], {
@@ -277,7 +298,7 @@ describe('capture through CDP', () => {
 			}),
 		).toBe(1)
 		expect(stderr).toHaveBeenCalledWith(expect.stringContaining('capture failed for 4 entries'))
-		expect(shots).toHaveLength(8)
+		expect(shots).toHaveLength(16)
 		await expect(
 			acceptBaseline(config, { id: diffEntryId(entry), diffDir: config.outDir }),
 		).rejects.toThrow('Cannot accept failed capture')
@@ -291,7 +312,24 @@ describe('capture through CDP', () => {
 			}),
 		).toBe(1)
 		expect(stdout).toHaveBeenCalledWith(expect.stringContaining('8 errors'))
-		expect(shots).toHaveLength(8)
+		expect(shots).toHaveLength(16)
 		expect(close).toHaveBeenCalledTimes(3)
+	})
+
+	it('opens the diff view on a failed state even when its screenshot matches the baseline', () => {
+		expect(
+			resolveDiffState({
+				example: 'docs-button--basic',
+				framework: 'react',
+				environment: 'desktop-light',
+				status: 'changed',
+				failed: true,
+				visual: { before: 'a.webp', after: 'a.webp' },
+				states: [
+					{ name: 'Pressed', status: 'failed', visual: { before: 's.webp', after: 's.webp' } },
+				],
+				behavior: null,
+			}),
+		).toBe('Pressed')
 	})
 })

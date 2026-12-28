@@ -13,6 +13,7 @@ import type { Manifest } from '../src/manifest.js'
 import { SHELL_DIR, readRegularFile } from '../src/paths.js'
 import { PLAYGROUND_MANIFEST_FILE, decodePlaygroundManifest } from '../src/playground-manifest.js'
 import { decodeRoutes } from '../src/runtime/canvas.js'
+import { isShellData } from '../src/shell/page.js'
 import { BUTTON_DOC, BUTTON_PROJECT } from './fixtures.js'
 import { createProject, writeProject } from './helpers.js'
 
@@ -1722,4 +1723,40 @@ describe.concurrent('build file guards', () => {
 		expect(plainIndex).not.toContain('glimpse-theme')
 		expect(plainIndex).toContain('html{background:#f6f5f1;color:#1a1915}')
 	})
+
+	it('propagates wrap: false into manifest hashes, canvas routes, and shell data', async () => {
+		const root = await createProject(BUTTON_PROJECT)
+		const baseline = await buildProject(root)
+		const baseHash = baseline.manifest.examples[ID]?.variants['react']?.hash
+		expect(baseline.manifest.examples[ID]?.wrap).toBeUndefined()
+
+		await writeProject(root, {
+			'docs/button.glimpse.md': BUTTON_DOC.replace('title: Basic', 'title: Basic\nwrap: false'),
+		})
+		const unwrapped = await buildProject(root)
+		expect(unwrapped.manifest.examples[ID]?.wrap).toBe(false)
+		expect(unwrapped.manifest.examples[ID]?.variants['react']?.hash).not.toBe(baseHash)
+
+		const canvasHtml = await readFile(path.join(unwrapped.outDir, 'canvas.html'), 'utf8')
+		const routes = extractCanvasRoutes(canvasHtml)
+		expect(routes[ID]?.wrap).toBe(false)
+
+		const rawData: unknown = JSON.parse(
+			await readFile(path.join(unwrapped.outDir, 'glimpse-data.json'), 'utf8'),
+		)
+		expect(parseShellData(rawData).examples[ID]?.wrap).toBe(false)
+	})
 })
+
+function extractCanvasRoutes(canvasHtml: string) {
+	const match = /<script type="application\/json" id="glimpse-routes">([\s\S]*?)<\/script>/.exec(
+		canvasHtml,
+	)
+	if (!match?.[1]) throw new Error('Missing glimpse-routes script in canvas.html')
+	return decodeRoutes(JSON.parse(match[1]))
+}
+
+function parseShellData(raw: unknown) {
+	if (!isShellData(raw)) throw new Error('Expected valid ShellData')
+	return raw
+}

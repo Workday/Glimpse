@@ -63,6 +63,7 @@ export interface Specimen {
 	canvasUrl(): string
 	permalink(focus?: boolean): string
 	ensureSource(): Promise<void>
+	sourceError?(): string | null
 	resetWidth(): void
 }
 

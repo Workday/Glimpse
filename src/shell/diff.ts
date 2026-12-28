@@ -72,7 +72,9 @@ export function resolveDiffState(entry: DiffEntry | null, preferred?: string | n
 		if (preferred !== '' && states.some(s => s.name === preferred)) return preferred
 	}
 	if (!hasInitial || entry.visual?.before === entry.visual?.after) {
-		const changed = states.find(s => s.visual.before !== s.visual.after)?.name
+		const changed = states.find(
+			s => s.status === 'failed' || s.visual.before !== s.visual.after,
+		)?.name
 		if (changed) return changed
 		if (!hasInitial) return states[0]?.name ?? ''
 	}

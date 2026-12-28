@@ -88,7 +88,26 @@ export function collectCssTokens(
 	const declared = new Map<string, string>()
 	const rootValues = new Map<string, string>()
 	const rootEl = doc.documentElement
+	const win = doc.defaultView
 	let visited = 0
+
+	const mediaMatches = (media: unknown): boolean => {
+		if (!win || typeof win.matchMedia !== 'function') return true
+		const text =
+			typeof media === 'object' && media !== null && 'mediaText' in media
+				? typeof media.mediaText === 'string'
+					? media.mediaText.trim()
+					: ''
+				: typeof media === 'string'
+					? media.trim()
+					: ''
+		if (!text) return true
+		try {
+			return win.matchMedia(text).matches
+		} catch {
+			return false
+		}
+	}
 
 	const walkRules = (rules: ArrayLike<CSSRule>, depth: number) => {
 		if (depth > MAX_RULE_DEPTH || visited >= MAX_VISITED_RULES) return
@@ -97,6 +116,7 @@ export function collectCssTokens(
 			const rule = rules[i]
 			if (!rule) continue
 			visited++
+			if ('media' in rule && !mediaMatches(rule.media)) continue
 			recordDeclarationsFromRule(rule, declared, rootValues, rootEl)
 			if ('cssRules' in rule) {
 				try {
@@ -118,6 +138,7 @@ export function collectCssTokens(
 
 	for (const sheet of Array.from(doc.styleSheets)) {
 		if (internalSheets.has(sheet)) continue
+		if (!mediaMatches(sheet.media)) continue
 		const owner = sheet.ownerNode
 		if (
 			owner instanceof Element &&

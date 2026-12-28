@@ -64,6 +64,10 @@ export interface GlimpseConfig {
 	exclude?: string[]
 	outDir?: string
 	basePath?: string
+	/** Public root URL of the deployed site including any `basePath` (e.g. `https://example.com/my-repo/`), used for canonical and Open Graph URLs. */
+	siteUrl?: string
+	/** Hosted social preview image URL (absolute `https://...` or site-relative path resolved against `siteUrl`). Glimpse emits the meta tags without copying this asset into `outDir`. */
+	ogImage?: string
 	title?: string
 	/** Fallback metadata for pages without a document description. */
 	description?: string
@@ -90,6 +94,8 @@ export interface ResolvedConfig {
 	outDir: string
 	cacheDir: string
 	basePath: string
+	siteUrl?: string
+	ogImage?: string
 	title: string
 	description?: string
 	favicon: string | undefined
@@ -127,6 +133,8 @@ const CONFIG_KEYS = new Set([
 	'exclude',
 	'outDir',
 	'basePath',
+	'siteUrl',
+	'ogImage',
 	'title',
 	'description',
 	'favicon',
@@ -296,6 +304,8 @@ export async function loadConfig(options: LoadConfigOptions = {}): Promise<Resol
 		outDir,
 		cacheDir,
 		basePath: cliBase ?? validateBasePath(user.basePath ?? ''),
+		...(user.siteUrl !== undefined ? { siteUrl: user.siteUrl } : {}),
+		...(user.ogImage !== undefined ? { ogImage: user.ogImage } : {}),
 		title: user.title ?? 'Glimpse',
 		description: user.description,
 		favicon,
@@ -384,6 +394,58 @@ function validateConfig(value: unknown, label: string): GlimpseConfig {
 		if (typeof description !== 'string' || !description.trim())
 			return fail('"description" must be a non-empty string')
 		config['description'] = description.trim()
+	}
+	const rawSiteUrl = config['siteUrl']
+	let normalizedSiteUrl: string | undefined
+	if (rawSiteUrl !== undefined) {
+		if (typeof rawSiteUrl !== 'string' || !rawSiteUrl.trim())
+			return fail('"siteUrl" must be a non-empty http(s) URL')
+		let parsed: URL
+		try {
+			parsed = new URL(rawSiteUrl.trim())
+		} catch {
+			return fail('"siteUrl" must be a valid absolute http(s) URL')
+		}
+		if (
+			(parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+			parsed.username ||
+			parsed.password ||
+			parsed.search ||
+			parsed.hash
+		) {
+			return fail('"siteUrl" must be an http(s) URL without credentials, query, or hash')
+		}
+		normalizedSiteUrl = parsed.href.replace(/\/+$/, '')
+		config['siteUrl'] = normalizedSiteUrl
+	}
+	const rawOgImage = config['ogImage']
+	if (rawOgImage !== undefined) {
+		if (typeof rawOgImage !== 'string' || !rawOgImage.trim())
+			return fail('"ogImage" must be a non-empty URL or path string')
+		const trimmed = rawOgImage.trim()
+		if (/^https?:\/\//i.test(trimmed)) {
+			let parsed: URL
+			try {
+				parsed = new URL(trimmed)
+			} catch {
+				return fail('"ogImage" must be a valid http(s) URL')
+			}
+			if (parsed.username || parsed.password) {
+				return fail('"ogImage" must not include credentials')
+			}
+			config['ogImage'] = parsed.href
+		} else {
+			if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed) || trimmed.startsWith('//')) {
+				return fail('"ogImage" must be an http(s) URL or a relative path')
+			}
+			if (trimmed.split(/[\\/]/).includes('..')) {
+				return fail('"ogImage" must not contain ".." path segments')
+			}
+			if (!normalizedSiteUrl) {
+				return fail('"ogImage" requires "siteUrl" when using a relative path')
+			}
+			config['ogImage'] = `${normalizedSiteUrl}/${trimmed.replace(/^\/+/, '')}`
+		}
 	}
 	if (
 		config['favicon'] !== undefined &&

@@ -311,19 +311,27 @@ function shellPage(
 	const siteName = escapeHtml(config.title)
 	const description = (currentDoc && docDescription(currentDoc)) ?? config.description?.trim()
 	const escapedDescription = description ? escapeHtml(description) : null
+	const canonicalUrl = config.siteUrl
+		? escapeHtml(currentDoc ? `${config.siteUrl}/${docPageOf(currentDoc)}` : `${config.siteUrl}/`)
+		: null
+	const ogImageUrl = config.ogImage ? escapeHtml(config.ogImage) : null
 	const metadata = [
 		...(escapedDescription ? [`<meta name="description" content="${escapedDescription}">`] : []),
+		...(canonicalUrl ? [`<link rel="canonical" href="${canonicalUrl}">`] : []),
 		'<meta property="og:type" content="website">',
 		`<meta property="og:site_name" content="${siteName}">`,
+		...(canonicalUrl ? [`<meta property="og:url" content="${canonicalUrl}">`] : []),
 		`<meta property="og:title" content="${pageTitle}">`,
 		...(escapedDescription
 			? [`<meta property="og:description" content="${escapedDescription}">`]
 			: []),
-		'<meta name="twitter:card" content="summary">',
+		...(ogImageUrl ? [`<meta property="og:image" content="${ogImageUrl}">`] : []),
+		`<meta name="twitter:card" content="${ogImageUrl ? 'summary_large_image' : 'summary'}">`,
 		`<meta name="twitter:title" content="${pageTitle}">`,
 		...(escapedDescription
 			? [`<meta name="twitter:description" content="${escapedDescription}">`]
 			: []),
+		...(ogImageUrl ? [`<meta name="twitter:image" content="${ogImageUrl}">`] : []),
 	].join('\n')
 	const warmData =
 		docPreloads && (docPreloads.warmScripts?.length ?? 0) > 0
@@ -736,7 +744,12 @@ export function canvasRoutes(manifest: Manifest, config: ResolvedConfig): Routes
 				controls: toControlSpecs(controls),
 			}
 		}
-		routes[id] = { primary: example.primary, links: example.links, variants }
+		routes[id] = {
+			primary: example.primary,
+			links: example.links,
+			...(example.wrap === false ? { wrap: false } : {}),
+			variants,
+		}
 	}
 	return routes
 }

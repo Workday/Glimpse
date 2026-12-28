@@ -33,6 +33,7 @@ export interface GlimpseFence {
 	height?: string
 	links?: 'simulate'
 	chrome?: SpecimenChrome
+	wrap?: boolean
 	states: InteractionState[]
 }
 
@@ -361,7 +362,7 @@ function splitRow(row: string): string[] {
 	return text.split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'))
 }
 
-const FENCE_KEYS = new Set(['src', 'title', 'height', 'links', 'chrome', 'states'])
+const FENCE_KEYS = new Set(['src', 'title', 'height', 'links', 'chrome', 'wrap', 'states'])
 const SPEC_FENCE_KEYS = new Set(['from', 'title', 'filter'])
 const CATALOG_FENCE_KEYS = new Set(['kind', 'include', 'layout'])
 const STEP_KINDS = new Set(['click', 'drag', 'type', 'press', 'act', 'waitFor'])
@@ -458,7 +459,7 @@ function parseFence(body: string[], line: number): GlimpseFence {
 	if (!isMap(value)) return fail('expected a mapping with "src"')
 	for (const key of Object.keys(value)) if (!FENCE_KEYS.has(key)) fail(`unknown key "${key}"`)
 
-	const { src, title, height, links, chrome, states } = value
+	const { src, title, height, links, chrome, wrap, states } = value
 	if (typeof src !== 'string' || src.trim() === '') return fail('"src" must be a non-empty string')
 	const fence: GlimpseFence = { line, src: src.trim(), states: [] }
 	if (title !== undefined) {
@@ -478,6 +479,10 @@ function parseFence(body: string[], line: number): GlimpseFence {
 	if (chrome !== undefined) {
 		if (chrome === 'default' || chrome === 'frameless') fence.chrome = chrome
 		else fail('"chrome" must be "default" or "frameless"')
+	}
+	if (wrap !== undefined) {
+		if (typeof wrap !== 'boolean') return fail('"wrap" must be a boolean')
+		if (!wrap) fence.wrap = false
 	}
 	if (states !== undefined) {
 		if (!isMap(states)) return fail('"states" must map state names to step lists')

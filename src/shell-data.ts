@@ -154,6 +154,7 @@ export interface ShellExample {
 	height: string | null
 	links?: 'simulate'
 	chrome?: 'default' | 'frameless'
+	wrap?: boolean
 	primary: string | null
 	states: InteractionState[]
 	components?: string[]
@@ -308,6 +309,7 @@ export function createShellData(
 			height: example.fence.height ?? null,
 			links: example.fence.links,
 			...(example.fence.chrome === 'frameless' ? { chrome: 'frameless' } : {}),
+			...(example.fence.wrap === false ? { wrap: false } : {}),
 			primary: example.primary ?? null,
 			states: example.fence.states,
 			...(components.length > 0 ? { components } : {}),

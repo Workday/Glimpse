@@ -126,7 +126,8 @@ function decodeEntry(value: unknown): DiffEntry | null {
 				names.has(name) ||
 				!pair ||
 				(result !== 'passed' && result !== 'failed' && result !== 'removed') ||
-				(result === 'passed') !== (pair.after !== null)
+				(result === 'passed' && pair.after === null) ||
+				(result === 'removed' && pair.after !== null)
 			)
 				return null
 			if (result !== 'removed' && ++candidates > MAX_STATES_PER_EXAMPLE) return null

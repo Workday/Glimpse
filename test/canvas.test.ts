@@ -8,6 +8,7 @@ import { createElement, useState } from 'react'
 import reactRenderer from '../src/renderers/react.js'
 import { build } from '../src/build.js'
 import { loadConfig } from '../src/config.js'
+import { type Renderer } from '../src/renderers/contract.js'
 import {
 	TAINTED_MESSAGE,
 	type Canvas,
@@ -1654,6 +1655,101 @@ describe('ephemeral variant hot-swap', () => {
 			style.remove()
 			internalStyle.remove()
 			await c.dispose()
+		}
+	})
+
+	it('skips non-matching @media rules when collecting CSS tokens', async () => {
+		const host = new HostRecorder()
+		const { canvas: c } = start(host)
+		await c.mount(ID)
+		const style = document.createElement('style')
+		style.textContent = [
+			':root { --surface-bg: #ffffff; }',
+			'@media (prefers-color-scheme: dark) { :root { --surface-bg: #10100f; --dark-only: #ff9061; } }',
+			'@media (min-width: 1px) { :root { --active-media: 12px; } }',
+		].join('\n')
+		document.head.append(style)
+		const matchSpy = vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+			matches: query.includes('min-width: 1px'),
+			media: query,
+			onchange: null,
+			addListener: () => {},
+			removeListener: () => {},
+			addEventListener: () => {},
+			removeEventListener: () => {},
+			dispatchEvent: () => false,
+		}))
+		try {
+			const msg = host.next('glimpse:tokens')
+			host.send({ type: 'glimpse:list-tokens', requestId: 'tok-media' })
+			const res = expectTokensMessage(await msg)
+			expect(res.tokens).toEqual(
+				expect.arrayContaining([
+					{ name: '--surface-bg', value: '#ffffff' },
+					{ name: '--active-media', value: '12px' },
+				]),
+			)
+			expect(res.tokens.map(t => t.name)).not.toContain('--dark-only')
+		} finally {
+			matchSpy.mockRestore()
+			style.remove()
+			await c.dispose()
+		}
+	})
+
+	it('skips preview setup and wrapper when a route sets wrap: false', async () => {
+		const host = new HostRecorder()
+		const setup = vi.fn<() => () => void>(() => () => {})
+		const wrap = vi.fn<(node: unknown) => unknown>(node => node)
+		const seenPreviews: unknown[] = []
+		const spyRenderer: Renderer = {
+			id: 'react',
+			extensions: ['.tsx'],
+			mount(container, _mod, _props, context) {
+				seenPreviews.push(context?.preview)
+				container.textContent = 'mounted'
+				return {}
+			},
+			update(_handle, _props, context) {
+				seenPreviews.push(context?.preview)
+			},
+			unmount() {},
+		}
+		const wrapRoutes: Routes = {
+			wrapped: {
+				primary: 'react',
+				variants: { react: { entry: '/wrapped.js', css: null, props: {}, controls: [] } },
+			},
+			unwrapped: {
+				primary: 'react',
+				wrap: false,
+				variants: { react: { entry: '/unwrapped.js', css: null, props: {}, controls: [] } },
+			},
+		}
+		const root = document.createElement('div')
+		document.body.append(root)
+		const c = createCanvas({
+			routes: wrapRoutes,
+			root,
+			window,
+			parent: host,
+			preview: { setup, wrap },
+			load: () => Promise.resolve({ default: { renderer: spyRenderer, module: {} } }),
+		})
+		try {
+			await c.mount('unwrapped')
+			expect(setup).not.toHaveBeenCalled()
+			expect(seenPreviews.at(-1)).toBeUndefined()
+			host.send({ type: 'glimpse:set-props', props: {}, requestId: 'p1' })
+			await host.next('glimpse:state')
+			expect(seenPreviews.at(-1)).toBeUndefined()
+
+			await c.mount('wrapped')
+			expect(setup).toHaveBeenCalledTimes(1)
+			expect(seenPreviews.at(-1)).toEqual({ setup, wrap })
+		} finally {
+			await c.dispose()
+			root.remove()
 		}
 	})
 })

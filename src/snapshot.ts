@@ -186,12 +186,20 @@ function decodeEntry(value: unknown): SnapshotEntry | null {
 			const { name, status } = state
 			if (!isLabel(name) || names.has(name)) return null
 			names.add(name)
-			if (status === 'failed' && state['visual'] === null)
-				decodedStates.push({ name, status, visual: null })
-			else {
+			if (status === 'failed') {
+				if (state['visual'] === null) {
+					decodedStates.push({ name, status, visual: null })
+				} else {
+					const image = decodeVisual(state['visual'])
+					if (!image) return null
+					decodedStates.push({ name, status, visual: image })
+				}
+			} else if (status === 'passed') {
 				const image = decodeVisual(state['visual'])
-				if (status !== 'passed' || !image) return null
+				if (!image) return null
 				decodedStates.push({ name, status, visual: image })
+			} else {
+				return null
 			}
 		}
 	}

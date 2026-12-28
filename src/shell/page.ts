@@ -114,6 +114,7 @@ export function isShellData(value: unknown): value is ShellData {
 		if (!isSlug(id) || !isObject(example) || example['id'] !== id || !isSlug(example['doc']))
 			return false
 		if (example['links'] !== undefined && example['links'] !== 'simulate') return false
+		if (example['wrap'] !== undefined && typeof example['wrap'] !== 'boolean') return false
 		if (typeof example['title'] !== 'string' || !Array.isArray(example['variants'])) return false
 		if (
 			example['chrome'] !== undefined &&

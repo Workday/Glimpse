@@ -4630,6 +4630,47 @@ describe('open in local editor', () => {
 		expect(document.activeElement).toBe(openBtn)
 	})
 
+	it('shows source-load failure reason with a Retry button in Focus Mode Code tab', async () => {
+		const html = await readFile(path.join(site, 'docs/docs-button.html'), 'utf8')
+		const freshData = await readShellData(site)
+		const parsed = new DOMParser().parseFromString(html, 'text/html')
+		for (const el of parsed.querySelectorAll('details.specimen-code')) el.remove()
+		document.body.replaceChildren(
+			...[...parsed.body.childNodes].map(n => document.importNode(n, true)),
+		)
+		const page = must(
+			decodePage(JSON.parse(must(parsed.getElementById('glimpse-page')?.textContent))),
+		)
+		const fetchJson = vi
+			.fn<(url: string) => Promise<unknown>>()
+			.mockRejectedValue(new Error('HTTP 503 Service Unavailable'))
+		app = createApp({
+			page,
+			data: freshData,
+			storage: null,
+			mount: must(document.getElementById('glimpse-app')),
+			fetchJson,
+		})
+		app.ctx.enterFocus('docs-button--basic')
+		app.ctx.openDrawer('code')
+		await must(app.ctx.active()).ensureSource()
+		await nextFrame()
+		const panel = must(document.querySelector<HTMLElement>('.focus-source'))
+		const codeEl = must(panel.querySelector('pre code'))
+		const retryBtn = must(
+			[...panel.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent === 'Retry'),
+		)
+		expect(codeEl.textContent).toBe('Could not load source: HTTP 503 Service Unavailable')
+		expect(retryBtn.hidden).toBe(false)
+
+		fetchJson.mockImplementation(readSiteSourceJson)
+		retryBtn.click()
+		await must(app.ctx.active()).ensureSource()
+		await nextFrame()
+		expect(codeEl.textContent).toContain('export default function')
+		expect(retryBtn.hidden).toBe(true)
+	})
+
 	it('serializes spec trees in agent page markdown', async () => {
 		const { ctx } = await open('docs/docs-button.html')
 		const article = must(document.querySelector<HTMLElement>('#glimpse-doc'))
