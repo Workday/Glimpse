@@ -1547,12 +1547,7 @@ export async function captureTargets(targets: CaptureTarget[], options: CaptureO
 					} else if (name !== null) {
 						if (error !== null || !page) {
 							const failedVisual = page
-								? await screenshot(
-										page,
-										Math.max(deadline, Date.now() + 3_000),
-										options,
-										ctx.signal,
-									).catch(() => null)
+								? await screenshot(page, Date.now() + 3_000, options, ctx.signal).catch(() => null)
 								: null
 							states.push({ name, status: 'failed', visual: failedVisual })
 						} else {

@@ -64,9 +64,9 @@ export interface GlimpseConfig {
 	exclude?: string[]
 	outDir?: string
 	basePath?: string
-	/** Public root URL of the deployed site (e.g. `https://example.com/docs/`), used for canonical and Open Graph URLs. */
+	/** Public root URL of the deployed site including any `basePath` (e.g. `https://example.com/my-repo/`), used for canonical and Open Graph URLs. */
 	siteUrl?: string
-	/** Social preview image URL (absolute `https://...` or site-relative path resolved against `siteUrl`). */
+	/** Hosted social preview image URL (absolute `https://...` or site-relative path resolved against `siteUrl`). Glimpse emits the meta tags without copying this asset into `outDir`. */
 	ogImage?: string
 	title?: string
 	/** Fallback metadata for pages without a document description. */

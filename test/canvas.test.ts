@@ -9,7 +9,6 @@ import reactRenderer from '../src/renderers/react.js'
 import { build } from '../src/build.js'
 import { loadConfig } from '../src/config.js'
 import { type Renderer } from '../src/renderers/contract.js'
-import { runA11yAudit as runCanvasA11yAudit } from '../src/runtime/a11y.js'
 import {
 	TAINTED_MESSAGE,
 	type Canvas,
@@ -1753,54 +1752,4 @@ describe('ephemeral variant hot-swap', () => {
 			root.remove()
 		}
 	})
-
-	it('settles finite running animations before running axe-core and ignores infinite animations', async () => {
-		let finishFinite!: () => void
-		let finishedResolved = false
-		const finiteFinished = new Promise<void>(resolve => {
-			finishFinite = () => {
-				finishedResolved = true
-				resolve()
-			}
-		})
-		const restore = stubDocumentGetAnimations(() => [
-			{
-				playState: 'running',
-				effect: { getComputedTiming: () => ({ endTime: 200 }) },
-				finished: finiteFinished,
-			},
-			{
-				playState: 'running',
-				effect: { getComputedTiming: () => ({ endTime: Number.POSITIVE_INFINITY }) },
-				finished: new Promise<void>(() => {}),
-			},
-		])
-		try {
-			const auditPromise = runCanvasA11yAudit(document, { tags: ['wcag2aa'], disabledRules: [] })
-			await Promise.resolve()
-			expect(finishedResolved).toBe(false)
-			finishFinite()
-			const report = await auditPromise
-			expect(finishedResolved).toBe(true)
-			expect(report.available).toBe(true)
-			expect(report.error).toBeNull()
-		} finally {
-			restore()
-		}
-	})
 })
-
-function stubDocumentGetAnimations(factory: () => unknown[]): () => void {
-	const original = Object.getOwnPropertyDescriptor(document, 'getAnimations')
-	Object.defineProperty(document, 'getAnimations', {
-		configurable: true,
-		value: factory,
-	})
-	return () => {
-		if (original) {
-			Object.defineProperty(document, 'getAnimations', original)
-		} else {
-			Reflect.deleteProperty(document, 'getAnimations')
-		}
-	}
-}

@@ -435,8 +435,8 @@ export default defineConfig({
   exclude: ['**/drafts/**'],
   outDir: 'glimpse-dist',
   basePath: '/my-repo/',
-  siteUrl: 'https://example.com/my-repo/', // optional: emits canonical and og:url tags
-  ogImage: 'social-preview.png', // optional: absolute URL or path resolved against siteUrl
+  siteUrl: 'https://example.com/my-repo/', // optional: public root URL (including basePath) for canonical & og:url
+  ogImage: 'https://example.com/social-preview.png', // optional: hosted social preview URL (not copied by Glimpse)
   title: 'My Design System',
   description: 'Component documentation and live examples.',
   favicon: './assets/favicon.svg', // optional: .svg, .png, or .ico
@@ -467,7 +467,8 @@ export default defineConfig({
 
 A `preview` module default-exports `definePreview({ wrapReact, wrap, setup })` from
 `@workday/glimpse/renderer` to wrap previews in shared providers or run per-mount setup/cleanup.
-Individual `glimpse` fences can opt out of the shared preview wrapper with `wrap: false`.
+Individual `glimpse` fences can opt out of the entire shared `preview` module (including `setup`,
+`wrap`, and `wrapReact`) with `wrap: false`.
 
 A renderer module default-exports
 `{ id, extensions, mount(container, module, props), update(handle, props), unmount(handle) }`

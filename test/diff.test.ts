@@ -4,7 +4,13 @@ import { runInNewContext } from 'node:vm'
 import { describe, it, expect, vi, onTestFinished } from 'vitest'
 import { runCli } from '../src/cli.js'
 import { loadConfig } from '../src/config.js'
-import { compareImages, diffEntryId, decodeDiffReport, pixelDiff } from '../src/shell/diff.js'
+import {
+	compareImages,
+	diffEntryId,
+	decodeDiffReport,
+	pixelDiff,
+	resolveDiffState,
+} from '../src/shell/diff.js'
 import {
 	acceptBaseline,
 	acceptBaselines,
@@ -308,5 +314,22 @@ describe('capture through CDP', () => {
 		expect(stdout).toHaveBeenCalledWith(expect.stringContaining('8 errors'))
 		expect(shots).toHaveLength(16)
 		expect(close).toHaveBeenCalledTimes(3)
+	})
+
+	it('opens the diff view on a failed state even when its screenshot matches the baseline', () => {
+		expect(
+			resolveDiffState({
+				example: 'docs-button--basic',
+				framework: 'react',
+				environment: 'desktop-light',
+				status: 'changed',
+				failed: true,
+				visual: { before: 'a.webp', after: 'a.webp' },
+				states: [
+					{ name: 'Pressed', status: 'failed', visual: { before: 's.webp', after: 's.webp' } },
+				],
+				behavior: null,
+			}),
+		).toBe('Pressed')
 	})
 })
