@@ -135,7 +135,8 @@ export function createEditActions(
 		async resetEdit(example) {
 			const devActions = getDevActions()
 			if (devActions) {
-				return devActions.resetEdit(example)
+				await devActions.resetEdit(example)
+				return
 			}
 			const specimen = example ? specimens.get(example) : ctx.active()
 			if (!specimen) throw new Error('No active example')

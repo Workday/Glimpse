@@ -376,40 +376,50 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 			if (!m) return
 			switch (m.type) {
 				case 'glimpse:mount':
-					if (canvas.failMount)
-						return fromCanvas(win, {
+					if (canvas.failMount) {
+						fromCanvas(win, {
 							type: 'glimpse:error',
 							message: 'Chunk failed to load',
 							requestId,
 						})
+						return
+					}
 					canvas.framework = m.framework ?? 'react'
 					defaults =
 						canvas.framework === 'wc' ? {} : { label: 'Press me', size: 'md', disabled: false }
 					canvas.props = { ...defaults }
-					return fromCanvas(win, state('glimpse:ready'))
+					fromCanvas(win, state('glimpse:ready'))
+					return
 				case 'glimpse:mount-ephemeral':
-					if (canvas.failMount)
-						return fromCanvas(win, {
+					if (canvas.failMount) {
+						fromCanvas(win, {
 							type: 'glimpse:error',
 							message: 'Ephemeral chunk failed to load',
 							code: 'preserved',
 							requestId,
 						})
+						return
+					}
 					canvas.framework = m.framework
 					defaults = { ...m.props }
 					canvas.props = { ...defaults }
-					return fromCanvas(win, state('glimpse:ready'))
+					fromCanvas(win, state('glimpse:ready'))
+					return
 				case 'glimpse:set-props':
 					canvas.props = { ...canvas.props, ...m.props }
-					return fromCanvas(win, state('glimpse:state'))
+					fromCanvas(win, state('glimpse:state'))
+					return
 				case 'glimpse:reset-props':
 					canvas.props = canvas.emptyOnReset ? {} : { ...defaults }
-					return fromCanvas(win, state('glimpse:state'))
+					fromCanvas(win, state('glimpse:state'))
+					return
 				case 'glimpse:set-css':
-					return fromCanvas(win, state('glimpse:state'))
+					fromCanvas(win, state('glimpse:state'))
+					return
 				case 'glimpse:remount':
 					canvas.props = { ...defaults }
-					return fromCanvas(win, state('glimpse:ready'))
+					fromCanvas(win, state('glimpse:ready'))
+					return
 				case 'glimpse:list-tokens': {
 					const all = [
 						{ name: '--cnvs-brand-action', value: '#0875e1' },
@@ -421,18 +431,20 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 						t => q === '' || t.name.toLowerCase().includes(q) || t.value.toLowerCase().includes(q),
 					)
 					const slice = filtered.slice(0, m.limit ?? 50)
-					return fromCanvas(win, {
+					fromCanvas(win, {
 						type: 'glimpse:tokens',
 						total: filtered.length,
 						returned: slice.length,
 						tokens: slice,
 						requestId,
 					})
+					return
 				}
 				case 'glimpse:inspect':
-					return fromCanvas(win, { type: 'glimpse:inspection', inspection, requestId })
+					fromCanvas(win, { type: 'glimpse:inspection', inspection, requestId })
+					return
 				case 'glimpse:snapshot-html':
-					return fromCanvas(win, {
+					fromCanvas(win, {
 						type: 'glimpse:html-snapshot',
 						html: `<button>${String(canvas.props['label'] ?? 'Press me')}</button>`,
 						css: 'button { border-radius: 6px; }',
@@ -441,8 +453,9 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 						truncated: false,
 						requestId,
 					})
+					return
 				case 'glimpse:audit':
-					return fromCanvas(win, {
+					fromCanvas(win, {
 						type: 'glimpse:audit-result',
 						requestId,
 						report: {
@@ -469,8 +482,9 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 							error: null,
 						},
 					})
+					return
 				case 'glimpse:agent-call':
-					return fromCanvas(win, {
+					fromCanvas(win, {
 						type: 'glimpse:agent-result',
 						requestId: m.requestId,
 						ok: true,
@@ -478,6 +492,7 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 						error: null,
 						tainted: false,
 					})
+					return
 				case 'glimpse:run-steps':
 					if (canvas.hangRuns) return
 					for (let index = 0; index < m.steps.length; index++) {
@@ -489,17 +504,18 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 							error: canvas.taintRuns ? 'Timed out after 15000ms' : null,
 						})
 					}
-					return fromCanvas(win, {
+					fromCanvas(win, {
 						type: 'glimpse:run-complete',
 						runId: m.runId,
 						ok: !canvas.taintRuns,
 						inspection,
 						tainted: canvas.taintRuns,
 					})
+					return
 				case 'glimpse:get-state':
 				case 'glimpse:highlight':
 				case 'glimpse:set-env':
-					return undefined
+					return
 			}
 		})
 	})

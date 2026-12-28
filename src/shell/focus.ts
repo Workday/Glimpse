@@ -58,8 +58,10 @@ type Interruption = 'finish' | 'cancel'
 const interruptions = new WeakMap<Ctx, (action: Interruption) => void>()
 
 function transition(ctx: Ctx, kind: FocusTransition, update: () => void) {
-	if (typeof document.startViewTransition !== 'function' || prefersReducedMotion(ctx.store))
-		return update()
+	if (typeof document.startViewTransition !== 'function' || prefersReducedMotion(ctx.store)) {
+		update()
+		return
+	}
 
 	const root = document.documentElement
 	root.dataset['glimpseVt'] = kind
@@ -75,7 +77,8 @@ function transition(ctx: Ctx, kind: FocusTransition, update: () => void) {
 	} catch (error) {
 		delete root.dataset['glimpseVt']
 		if (!pending) throw error
-		return apply()
+		apply()
+		return
 	}
 	const clear = () => {
 		if (interruptions.get(ctx) !== interrupt) return

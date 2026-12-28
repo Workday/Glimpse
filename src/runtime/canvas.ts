@@ -404,12 +404,13 @@ export function createCanvas(options: CanvasOptions): Canvas {
 			) {
 				if (previousAgent === undefined) clearAgent()
 				else Reflect.set(win, AGENT_KEY, previousAgent)
-				return post({
+				post({
 					type: 'glimpse:error',
 					message: clipError(error),
 					requestId,
 					code: 'preserved',
 				})
+				return
 			}
 			try {
 				await cleanup?.()
@@ -655,42 +656,56 @@ export function createCanvas(options: CanvasOptions): Canvas {
 		}
 		const requestId = 'requestId' in message ? (message.requestId ?? null) : null
 		enqueue(async () => {
-			if (tainted) return refuseTainted(message)
+			if (tainted) {
+				refuseTainted(message)
+				return
+			}
 			switch (message.type) {
 				case 'glimpse:mount':
-					return mount(message.id, message.framework, requestId)
+					await mount(message.id, message.framework, requestId)
+					return
 				case 'glimpse:mount-ephemeral':
-					return mountEphemeral(message, requestId)
+					await mountEphemeral(message, requestId)
+					return
 				case 'glimpse:set-css': {
 					applyEphemeralCss(message.css)
 					measureSoon()
-					return postState(requestId)
+					postState(requestId)
+					return
 				}
 				case 'glimpse:remount': {
-					if (current?.sandbox) return mountResolved(current.sandbox, requestId)
+					if (current?.sandbox) {
+						await mountResolved(current.sandbox, requestId)
+						return
+					}
 					if (!current) throw new Error('No example mounted')
-					return mount(current.id, current.framework, requestId)
+					await mount(current.id, current.framework, requestId)
+					return
 				}
 				case 'glimpse:list-tokens': {
 					const result = collectCssTokens(doc, {
 						...(message.query !== undefined ? { query: message.query } : {}),
 						...(message.limit !== undefined ? { limit: message.limit } : {}),
 					})
-					return post({ type: 'glimpse:tokens', ...result, requestId })
+					post({ type: 'glimpse:tokens', ...result, requestId })
+					return
 				}
 				case 'glimpse:set-props': {
 					if (!current) throw new Error('No example mounted')
 					const problem = checkProps(current.controls, message.props)
 					if (problem) throw new Error(`Rejected props: ${problem}`)
 					await setProps({ ...current.props, ...message.props })
-					return postState(requestId)
+					postState(requestId)
+					return
 				}
 				case 'glimpse:reset-props':
 					if (!current) throw new Error('No example mounted')
 					await setProps({ ...current.defaults })
-					return postState(requestId)
+					postState(requestId)
+					return
 				case 'glimpse:get-state':
-					return postState(requestId)
+					postState(requestId)
+					return
 				case 'glimpse:set-env': {
 					const envChanged =
 						(message.env.theme !== undefined && message.env.theme !== env.theme) ||
@@ -709,15 +724,19 @@ export function createCanvas(options: CanvasOptions): Canvas {
 					return
 				}
 				case 'glimpse:run-steps':
-					return runSteps(message.runId, message.steps)
+					await runSteps(message.runId, message.steps)
+					return
 				case 'glimpse:inspect':
-					return post({ type: 'glimpse:inspection', inspection: inspect(scope), requestId })
+					post({ type: 'glimpse:inspection', inspection: inspect(scope), requestId })
+					return
 				case 'glimpse:snapshot-html': {
 					const snap = captureHtmlSnapshot(root, doc)
-					return post({ type: 'glimpse:html-snapshot', ...snap, requestId })
+					post({ type: 'glimpse:html-snapshot', ...snap, requestId })
+					return
 				}
 				case 'glimpse:audit':
-					return post({ type: 'glimpse:audit-result', report: await audit(), requestId })
+					post({ type: 'glimpse:audit-result', report: await audit(), requestId })
+					return
 				case 'glimpse:highlight':
 					applyHighlight(message.target)
 					return
@@ -725,7 +744,7 @@ export function createCanvas(options: CanvasOptions): Canvas {
 					const id = message.requestId
 					try {
 						const result = await agentCall(message.tool, message.input)
-						return post({
+						post({
 							type: 'glimpse:agent-result',
 							requestId: id,
 							ok: true,
@@ -733,8 +752,9 @@ export function createCanvas(options: CanvasOptions): Canvas {
 							error: null,
 							tainted: false,
 						})
+						return
 					} catch (error) {
-						return post({
+						post({
 							type: 'glimpse:agent-result',
 							requestId: id,
 							ok: false,
@@ -742,6 +762,7 @@ export function createCanvas(options: CanvasOptions): Canvas {
 							error: clipError(error),
 							tainted,
 						})
+						return
 					}
 				}
 			}

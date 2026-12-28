@@ -163,17 +163,19 @@ export function a11yPanel(ctx: Ctx): HTMLElement {
 		}
 
 		if (!specimen) {
-			return commit(
+			commit(
 				emptyState(
 					'No example selected',
 					'Scroll to a component example to audit its accessibility.',
 				),
 			)
+			return
 		}
 		if (!specimen.example.primary) {
-			return commit(
+			commit(
 				emptyState('No live preview', 'Accessibility audits run against live rendered examples.'),
 			)
+			return
 		}
 
 		const state = ctx.a11y?.example === specimen.example.id ? ctx.a11y : null
@@ -195,43 +197,51 @@ export function a11yPanel(ctx: Ctx): HTMLElement {
 		})
 
 		if (!state) {
-			return commit(
+			commit(
 				emptyState('Accessibility audit ready', 'Run an axe-core check against this preview.'),
 				h('div', { class: 'panel-actions' }, rerun),
 			)
+			return
 		}
 		if (state.running && !state.report) {
-			return commit(
+			commit(
 				emptyState(
 					'Running accessibility audit…',
 					'Loading axe-core and checking WCAG conformance.',
 				),
 				rerun,
 			)
+			return
 		}
 		if (state.error) {
-			return commit(
+			commit(
 				h('p', { class: 'panel-error', role: 'alert' }, state.error),
 				h('div', { class: 'panel-actions' }, rerun),
 			)
+			return
 		}
 
 		const report = state.report
-		if (!report) return commit(h('div', { class: 'panel-actions' }, rerun))
+		if (!report) {
+			commit(h('div', { class: 'panel-actions' }, rerun))
+			return
+		}
 		if (!report.available) {
-			return commit(
+			commit(
 				emptyState(
 					'Accessibility audit unavailable',
 					report.error ?? 'Install axe-core and rebuild to enable live accessibility audits.',
 				),
 				h('div', { class: 'panel-actions' }, rerun),
 			)
+			return
 		}
 		if (report.error) {
-			return commit(
+			commit(
 				h('p', { class: 'panel-error', role: 'alert' }, report.error),
 				h('div', { class: 'panel-actions' }, rerun),
 			)
+			return
 		}
 
 		const violationsCount = report.violations.length

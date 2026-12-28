@@ -144,12 +144,18 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		}
 		const next = { ...store.get().navPins }
 		const target = slot ?? PIN_SLOTS.find(n => !next[n])
-		if (!target) return message('All 9 slots are full. Unpin an item first.')
+		if (!target) {
+			message('All 9 slots are full. Unpin an item first.')
+			return
+		}
 		const replaced = previous === target ? undefined : next[target]
 		if (previous) delete next[previous]
 		next[target] = pin
 		store.set({ navPins: next })
-		if (!slotOf(pin)) return message('Unable to save pin')
+		if (!slotOf(pin)) {
+			message('Unable to save pin')
+			return
+		}
 		const shortcut = formatShortcut('alt+' + target)
 		const suffix = replaced ? ' (replaced ' + replaced.label + ')' : ''
 		message('Pinned ' + pin.label + ' to ' + shortcut + suffix)
@@ -158,24 +164,37 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		const slot = PIN_SLOTS.find(n => n === number)
 		if (!slot) return
 		const pin = store.get().navPins?.[slot]
-		if (!pin) return message('Slot ' + slot + ' is empty')
+		if (!pin) {
+			message('Slot ' + slot + ' is empty')
+			return
+		}
 		if (pin.kind === 'example') {
 			close()
 			if (store.get().focus) {
-				if (ctx.store.get().active === pin.target) return message('Already on ' + pin.label)
+				if (ctx.store.get().active === pin.target) {
+					message('Already on ' + pin.label)
+					return
+				}
 				if (!openFocusExample(ctx, pin.target)) message('Specimen unavailable')
 				return
 			}
-			if (!ctx.docOf(pin.target)) return message('Specimen unavailable')
+			if (!ctx.docOf(pin.target)) {
+				message('Specimen unavailable')
+				return
+			}
 			void ctx.openExample(pin.target).catch(() => {})
 			return
 		}
 		if (pin.kind === 'doc') {
 			const target = data.docs.find(d => d.id === pin.target)
-			if (!target) return message('Document unavailable')
+			if (!target) {
+				message('Document unavailable')
+				return
+			}
 			if (target.id === doc?.id) {
 				close(true)
-				return message('Already on ' + target.title)
+				message('Already on ' + target.title)
+				return
 			}
 			close(usingKeyboard)
 			location.assign(ctx.url(docPageOf(target)))

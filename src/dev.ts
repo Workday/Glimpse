@@ -737,17 +737,26 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
 	const serveEphemeral = (req: IncomingMessage, res: ServerResponse, pathname: string): void => {
 		const rest = pathname.slice(DEV_EPHEMERAL_PATH.length)
 		const match = EPHEMERAL_TOKEN_RE.exec(rest)
-		if (!match) return sendText(res, 404, 'Not found')
+		if (!match) {
+			sendText(res, 404, 'Not found')
+			return
+		}
 		const token = match[1] ?? ''
 		const ext = match[2]
 		const sub = match[3]
 		const entry = ephemeralBuilds.get(token)
-		if (!entry) return sendText(res, 404, 'Not found')
+		if (!entry) {
+			sendText(res, 404, 'Not found')
+			return
+		}
 		ephemeralBuilds.delete(token)
 		ephemeralBuilds.set(token, entry)
 		const key = ext ? `${token}.${ext}` : `${token}/${sub ?? ''}`
 		const asset = entry.files.get(key)
-		if (!asset) return sendText(res, 404, 'Not found')
+		if (!asset) {
+			sendText(res, 404, 'Not found')
+			return
+		}
 		res.writeHead(200, {
 			'Content-Type': asset.contentType,
 			'Content-Length': asset.body.byteLength,
@@ -930,46 +939,57 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
 
 	const handleAcceptBaseline = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
 		const parsed = await readJsonBody(req, MAX_ACCEPT_BODY_BYTES)
-		if (!parsed.ok) return sendJson(res, parsed.status, { error: parsed.error })
+		if (!parsed.ok) {
+			sendJson(res, parsed.status, { error: parsed.error })
+			return
+		}
 		const { id, ids } = parsed.body
 		if (id !== undefined && ids !== undefined) {
-			return sendJson(res, 400, { error: 'Provide either "id" or "ids", not both' })
+			sendJson(res, 400, { error: 'Provide either "id" or "ids", not both' })
+			return
 		}
 		let batchIds: string[] | null = null
 		let singleId: string | null = null
 		if (ids !== undefined) {
 			if (!Array.isArray(ids) || ids.length === 0) {
-				return sendJson(res, 400, { error: 'ids must be a non-empty array of strings' })
+				sendJson(res, 400, { error: 'ids must be a non-empty array of strings' })
+				return
 			}
 			if (ids.length > MAX_ACCEPT_BASELINE_BATCH) {
-				return sendJson(res, 400, {
+				sendJson(res, 400, {
 					error: `ids exceeds maximum batch size of ${MAX_ACCEPT_BASELINE_BATCH}`,
 				})
+				return
 			}
 			const validated: string[] = []
 			for (const item of ids) {
 				if (typeof item !== 'string' || item.trim() === '') {
-					return sendJson(res, 400, { error: 'ids must contain only non-empty strings' })
+					sendJson(res, 400, { error: 'ids must contain only non-empty strings' })
+					return
 				}
 				if (!parseDiffEntryId(item)) {
-					return sendJson(res, 400, { error: `Invalid diff entry id: ${JSON.stringify(item)}` })
+					sendJson(res, 400, { error: `Invalid diff entry id: ${JSON.stringify(item)}` })
+					return
 				}
 				validated.push(item)
 			}
 			batchIds = validated
 		} else {
 			if (typeof id !== 'string' || id.trim() === '') {
-				return sendJson(res, 400, { error: 'id must be a non-empty string' })
+				sendJson(res, 400, { error: 'id must be a non-empty string' })
+				return
 			}
 			if (!parseDiffEntryId(id)) {
-				return sendJson(res, 400, { error: `Invalid diff entry id: ${JSON.stringify(id)}` })
+				sendJson(res, 400, { error: `Invalid diff entry id: ${JSON.stringify(id)}` })
+				return
 			}
 			singleId = id
 		}
 		if (baselineQueueDepth >= MAX_BASELINE_QUEUE_DEPTH) {
-			return sendJson(res, 429, {
+			sendJson(res, 429, {
 				error: 'Too many baseline accept requests queued; try again shortly',
 			})
+			return
 		}
 		baselineQueueDepth++
 		const prev = baselineQueue
@@ -1037,9 +1057,15 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
 	): Promise<void> {
 		const target = pathname.endsWith('/') ? `${pathname}index.html` : pathname
 		const candidate = path.join(resolvedSiteDir, target)
-		if (!isWithin(resolvedSiteDir, candidate)) return sendText(res, 404, 'Not found')
+		if (!isWithin(resolvedSiteDir, candidate)) {
+			sendText(res, 404, 'Not found')
+			return
+		}
 		const raw = await readRegularFileInside(resolvedSiteDir, candidate, MAX_STATIC_FILE_BYTES)
-		if (!raw) return sendText(res, 404, 'Not found')
+		if (!raw) {
+			sendText(res, 404, 'Not found')
+			return
+		}
 		if (req.destroyed || res.destroyed || res.writableEnded) return
 		const body = Buffer.from(transform(raw.toString('utf8')), 'utf8')
 		res.writeHead(200, {
