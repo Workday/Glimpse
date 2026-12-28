@@ -544,6 +544,7 @@ export function createLiveDiffStageController(host: DevDiffViewHost): LiveDiffSt
 					env: ctx.store.get().env,
 					fit: true,
 					simulateLinks: state.specimen.example.links === 'simulate',
+					...(state.specimen.example.wrap === false ? { wrap: false } : {}),
 				})
 				await ctx.bridge.whenReady(prepared.iframe)
 				if (liveVisualState !== state || state.mountGen !== myGen) return

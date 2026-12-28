@@ -111,6 +111,29 @@ function normalizeResults(results: readonly Result[]): {
 	return { items, truncated }
 }
 
+const ANIMATION_SETTLE_MS = 500
+
+async function settleAnimations(doc: Document): Promise<void> {
+	if (typeof doc.getAnimations !== 'function') return
+	const finite = doc.getAnimations().filter(animation => {
+		if (animation.playState !== 'running') return false
+		const timing = animation.effect?.getComputedTiming()
+		return typeof timing?.endTime === 'number' && Number.isFinite(timing.endTime)
+	})
+	if (finite.length === 0) return
+	let timer: ReturnType<typeof setTimeout> | undefined
+	try {
+		await Promise.race([
+			Promise.allSettled(finite.map(animation => animation.finished)),
+			new Promise<void>(resolve => {
+				timer = setTimeout(resolve, ANIMATION_SETTLE_MS)
+			}),
+		])
+	} finally {
+		if (timer !== undefined) clearTimeout(timer)
+	}
+}
+
 export async function runA11yAudit(doc: Document, options: A11yAuditOptions): Promise<A11yReport> {
 	if (!doc.body) {
 		return {
@@ -122,6 +145,7 @@ export async function runA11yAudit(doc: Document, options: A11yAuditOptions): Pr
 			error: null,
 		}
 	}
+	await settleAnimations(doc)
 	const rules: Record<string, { enabled: boolean }> = {}
 	for (const id of options.disabledRules) rules[id] = { enabled: false }
 	const runOptions: RunOptions = {

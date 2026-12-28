@@ -86,6 +86,7 @@ export function renderDoc(
 			existingEl: placeholder,
 			loadDocSources: () => sourceLoader.loadDocSources(example.doc),
 			hasLoadedSource: fw => sourceLoader.hasLoadedSource(example.id, fw),
+			sourceError: () => sourceLoader.lastError?.(example.doc) ?? null,
 			registerSourceSync: sync => sourceLoader.registerSourceSync(example.doc, sync),
 		})
 		createdSpecimens.push(specimen)

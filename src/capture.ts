@@ -44,7 +44,8 @@ export interface CaptureTarget {
 }
 
 export type StateCapture = { name: string } & (
-	{ status: 'passed'; visual: Capture['visual'] } | { status: 'failed'; visual: null }
+	| { status: 'passed'; visual: Capture['visual'] }
+	| { status: 'failed'; visual: Capture['visual'] | null }
 )
 
 export interface Capture {
@@ -1544,8 +1545,17 @@ export async function captureTargets(targets: CaptureTarget[], options: CaptureO
 						visual = await screenshot(page, deadline, options, ctx.signal, baseline?.visual)
 						behavior.pushAll(await collectAccessibilityTree(page, deadline))
 					} else if (name !== null) {
-						if (error !== null || !page) states.push({ name, status: 'failed', visual: null })
-						else {
+						if (error !== null || !page) {
+							const failedVisual = page
+								? await screenshot(
+										page,
+										Math.max(deadline, Date.now() + 3_000),
+										options,
+										ctx.signal,
+									).catch(() => null)
+								: null
+							states.push({ name, status: 'failed', visual: failedVisual })
+						} else {
 							const previous = baseline?.states?.find(s => s.name === name)?.visual
 							states.push({
 								name,

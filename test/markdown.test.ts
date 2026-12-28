@@ -89,6 +89,44 @@ describe('parseMarkdown', () => {
 		expect(noDescHtml).toContain('<meta name="twitter:card" content="summary">')
 		expect(noDescHtml).not.toContain('name="description"')
 		expect(noDescHtml).not.toContain('property="og:description"')
+
+		const withSiteHtml = renderDocPage(intro, docs, {
+			...options,
+			config: {
+				...config,
+				siteUrl: 'https://example.com/ui',
+				ogImage: 'https://example.com/ui/social.png',
+			},
+		})
+		expect(withSiteHtml).toContain(
+			'<link rel="canonical" href="https://example.com/ui/docs/intro.html">',
+		)
+		expect(withSiteHtml).toContain(
+			'<meta property="og:url" content="https://example.com/ui/docs/intro.html">',
+		)
+		expect(withSiteHtml).toContain(
+			'<meta property="og:image" content="https://example.com/ui/social.png">',
+		)
+		expect(withSiteHtml).toContain('<meta name="twitter:card" content="summary_large_image">')
+		expect(withSiteHtml).toContain(
+			'<meta name="twitter:image" content="https://example.com/ui/social.png">',
+		)
+		const indexWithSite = renderIndex(docs, {
+			...options,
+			config: { ...config, siteUrl: 'https://example.com/ui' },
+		})
+		expect(indexWithSite).toContain('<link rel="canonical" href="https://example.com/ui/">')
+		expect(indexWithSite).toContain('<meta property="og:url" content="https://example.com/ui/">')
+	})
+
+	it('parses wrap: false on glimpse fences and rejects non-boolean wrap', () => {
+		const parsed = parseMarkdown('```glimpse\nsrc: ./Basic\nwrap: false\n```\n')
+		expect(parsed.fences[0]?.wrap).toBe(false)
+		const wrapped = parseMarkdown('```glimpse\nsrc: ./Basic\nwrap: true\n```\n')
+		expect(wrapped.fences[0]?.wrap).toBeUndefined()
+		expect(() => parseMarkdown('```glimpse\nsrc: ./Basic\nwrap: "no"\n```\n')).toThrow(
+			/"wrap" must be a boolean/,
+		)
 	})
 
 	it('preserves keep-chomped trailing blank lines before the closing frontmatter delimiter', () => {

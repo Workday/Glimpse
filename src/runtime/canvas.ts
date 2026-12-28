@@ -47,7 +47,7 @@ export interface RouteVariant {
 }
 export type Routes = Record<
 	string,
-	{ primary: string; links?: 'simulate'; variants: Record<string, RouteVariant> }
+	{ primary: string; links?: 'simulate'; wrap?: boolean; variants: Record<string, RouteVariant> }
 >
 
 export interface CanvasOptions {
@@ -92,6 +92,7 @@ export const TAINTED_MESSAGE =
 
 export interface SandboxMountTarget {
 	simulateLinks?: boolean
+	wrap?: boolean
 	id: string
 	framework: string
 	renderer: Renderer
@@ -299,12 +300,14 @@ export function createCanvas(options: CanvasOptions): Canvas {
 	const clearAgent = () => Reflect.deleteProperty(win, AGENT_KEY)
 	let tainted = false
 	let swapping = false
-	const mountContext = (id: string, framework: string): MountContext => ({
+	const isWrapped = (id: string, sandbox?: SandboxMountTarget): boolean =>
+		sandbox ? sandbox.wrap !== false : routes[id]?.wrap !== false
+	const mountContext = (id: string, framework: string, wrapped = true): MountContext => ({
 		exampleId: id,
 		framework,
 		theme: env.theme,
 		dir: env.dir,
-		preview: options.preview,
+		preview: wrapped ? options.preview : undefined,
 	})
 
 	async function unmount() {
@@ -365,15 +368,18 @@ export function createCanvas(options: CanvasOptions): Canvas {
 				agentsByEntry.set(entry, evaluated)
 			swapping = true
 			await unmount()
-			const context = mountContext(id, framework)
-			const setup = await options.preview?.setup?.({
-				container: root,
-				props: { ...props },
-				exampleId: id,
-				framework,
-				theme: env.theme,
-				dir: env.dir,
-			})
+			const wrapped = isWrapped(id, sandbox)
+			const context = mountContext(id, framework, wrapped)
+			const setup = wrapped
+				? await options.preview?.setup?.({
+						container: root,
+						props: { ...props },
+						exampleId: id,
+						framework,
+						theme: env.theme,
+						dir: env.dir,
+					})
+				: undefined
 			if (typeof setup === 'function') cleanup = setup
 			const handle = await renderer.mount(root, module, props, context)
 			const registered: unknown = Reflect.get(win, AGENT_KEY)
@@ -506,7 +512,7 @@ export function createCanvas(options: CanvasOptions): Canvas {
 		await mounted.renderer.update(
 			mounted.handle,
 			{ ...props },
-			mountContext(mounted.id, mounted.framework),
+			mountContext(mounted.id, mounted.framework, isWrapped(mounted.id, mounted.sandbox)),
 		)
 		mounted.props = props
 	}
@@ -712,11 +718,16 @@ export function createCanvas(options: CanvasOptions): Canvas {
 						(message.env.dir !== undefined && message.env.dir !== env.dir)
 					env = { ...env, ...message.env }
 					applyEnv(doc, env)
-					if (envChanged && current && (options.preview?.wrapReact || options.preview?.wrap)) {
+					if (
+						envChanged &&
+						current &&
+						isWrapped(current.id, current.sandbox) &&
+						(options.preview?.wrapReact || options.preview?.wrap)
+					) {
 						await current.renderer.update(
 							current.handle,
 							{ ...current.props },
-							mountContext(current.id, current.framework),
+							mountContext(current.id, current.framework, true),
 						)
 					}
 					clearShadowEnv()
@@ -1116,6 +1127,7 @@ export function decodeRoutes(value: unknown): Routes {
 			!isObject(example) ||
 			typeof example['primary'] !== 'string' ||
 			(example['links'] !== undefined && example['links'] !== 'simulate') ||
+			(example['wrap'] !== undefined && typeof example['wrap'] !== 'boolean') ||
 			!isObject(example['variants'])
 		)
 			throw new Error(`Invalid route "${id}"`)
@@ -1134,7 +1146,12 @@ export function decodeRoutes(value: unknown): Routes {
 			}
 			variants[fw] = { entry: v['entry'], css: v['css'], props, controls }
 		}
-		routes[id] = { primary: example['primary'], links: example['links'], variants }
+		routes[id] = {
+			primary: example['primary'],
+			links: example['links'],
+			...(example['wrap'] === false ? { wrap: false } : {}),
+			variants,
+		}
 	}
 	return routes
 }

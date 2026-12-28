@@ -82,6 +82,7 @@ export interface SpecimenOptions {
 	existingEl?: HTMLElement
 	loadDocSources?: () => Promise<boolean>
 	hasLoadedSource?: (framework: string) => boolean
+	sourceError?: () => string | null
 	registerSourceSync?: (sync: () => void) => void
 }
 
@@ -760,6 +761,7 @@ export function createSpecimen(
 				fit: !example.height,
 				simulateLinks: example.links === 'simulate',
 				...(frameless ? { frameless: true } : {}),
+				...(example.wrap === false ? { wrap: false } : {}),
 			})
 			const info = await bridge.whenReady(prepared.iframe)
 			if (generation !== myGen || iframe !== prepared.iframe) {
@@ -1175,6 +1177,7 @@ export function createSpecimen(
 			return url.href
 		},
 		ensureSource,
+		...(specimenOptions.sourceError ? { sourceError: specimenOptions.sourceError } : {}),
 		resetWidth: () => applyCustomWidth(null),
 		canvasUrl: () => canvasUrl() ?? '#',
 	}

@@ -42,6 +42,7 @@ export interface SandboxBootMessage {
 	fit: boolean
 	simulateLinks: boolean
 	frameless?: boolean
+	wrap?: boolean
 }
 
 const HANDSHAKE_TIMEOUT_MS = 10_000
@@ -215,6 +216,7 @@ const onInit = (event) => {
         env: msg.env,
         fit: Boolean(msg.fit),
         simulateLinks: msg.simulateLinks === true,
+        ...(msg.wrap === false ? { wrap: false } : {}),
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -257,6 +259,7 @@ export interface PreparedSandboxFrame {
 		fit: boolean
 		simulateLinks: boolean
 		frameless?: boolean
+		wrap?: boolean
 	}) => Promise<void>
 	abort: () => void
 }
@@ -295,6 +298,7 @@ export function createSandboxFrame(options: {
 		fit,
 		simulateLinks,
 		frameless,
+		wrap,
 	}) => {
 		if (aborted) return Promise.reject(new Error('Sandbox mount aborted'))
 		return new Promise<void>((resolve, reject) => {
@@ -352,6 +356,7 @@ export function createSandboxFrame(options: {
 					fit,
 					simulateLinks,
 					...(frameless ? { frameless: true } : {}),
+					...(wrap === false ? { wrap: false } : {}),
 				}
 				channel.port1.postMessage(bootMsg)
 				finish()

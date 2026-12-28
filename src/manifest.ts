@@ -36,6 +36,7 @@ export interface ManifestExample {
 	src: string
 	height: string | null
 	links?: 'simulate'
+	wrap?: boolean
 	states: InteractionState[]
 	primary: string | null
 	variants: Record<string, ManifestVariant>
@@ -79,6 +80,7 @@ export function createManifest(
 			title: example.fence.title ?? null,
 			height: example.fence.height ?? null,
 			links: example.fence.links,
+			...(example.fence.wrap === false ? { wrap: false } : {}),
 			states: example.fence.states,
 		}
 		const variants: Record<string, ManifestVariant> = {}

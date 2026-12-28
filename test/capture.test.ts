@@ -275,9 +275,12 @@ describe.skipIf(chrome === null)('snapshot and diff in headless Chrome', () => {
 			const behavior = must(entry.behavior)
 			expect(entry.status).toBe('changed')
 			expect(entry.failed).toBe(true)
-			expect(entry.states).toMatchObject([
-				{ name: 'Pressed', status: 'failed', visual: { before: state.visual?.path, after: null } },
-			])
+			const failedState = must(entry.states?.[0])
+			expect(failedState.name).toBe('Pressed')
+			expect(failedState.status).toBe('failed')
+			expect(failedState.visual.before).toBe(state.visual?.path)
+			const failedAfter = must(failedState.visual.after)
+			expect(isWebp(await readFile(path.join(config.outDir, failedAfter)))).toBe(true)
 			expect(visual.before).not.toBe(visual.after)
 			for (const rel of [must(visual.before), must(visual.after)]) {
 				expect(isWebp(await readFile(path.join(config.outDir, rel)))).toBe(true)
