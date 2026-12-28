@@ -65,13 +65,30 @@ describe('parseMarkdown', () => {
 		expect(html).toContain('href="/subpath/docs/other.html?tab=states&amp;lang=en#usage"')
 		expect(html).toContain('<title>A &amp; B · Acme</title>')
 		expect(html).toContain('<meta name="description" content="Use &quot;A&quot; &amp; &lt;B&gt;">')
+		expect(html).toContain('<meta property="og:type" content="website">')
+		expect(html).toContain('<meta property="og:site_name" content="Acme">')
 		expect(html).toContain('<meta property="og:title" content="A &amp; B · Acme">')
 		expect(html).toContain(
 			'<meta property="og:description" content="Use &quot;A&quot; &amp; &lt;B&gt;">',
 		)
+		expect(html).toContain('<meta name="twitter:card" content="summary">')
+		expect(html).toContain('<meta name="twitter:title" content="A &amp; B · Acme">')
+		expect(html).toContain(
+			'<meta name="twitter:description" content="Use &quot;A&quot; &amp; &lt;B&gt;">',
+		)
 		expect(renderIndex(docs, options)).toContain(
 			'<meta name="description" content="Site &amp; guide">',
 		)
+		const noDescHtml = renderDocPage(other, docs, {
+			...options,
+			config: { ...config, description: undefined },
+		})
+		expect(noDescHtml).toContain('<meta property="og:type" content="website">')
+		expect(noDescHtml).toContain('<meta property="og:site_name" content="Acme">')
+		expect(noDescHtml).toContain('<meta property="og:title" content="other · Acme">')
+		expect(noDescHtml).toContain('<meta name="twitter:card" content="summary">')
+		expect(noDescHtml).not.toContain('name="description"')
+		expect(noDescHtml).not.toContain('property="og:description"')
 	})
 
 	it('preserves keep-chomped trailing blank lines before the closing frontmatter delimiter', () => {
