@@ -256,22 +256,15 @@ export function createDiffView(
 	}
 	syncListButton()
 
-	const makeEmptyActions = (showList = true) =>
-		h(
+	const makeEmptyActions = (showList = true) => {
+		const emptyListButton = showList
+			? h('button', { type: 'button', class: 'button small', 'data-diff-list': '' }, 'Diff list')
+			: null
+		emptyListButton?.addEventListener('click', () => ctx.openDrawer('diff', emptyListButton))
+		return h(
 			'div',
 			{ class: 'diff-actions' },
-			showList
-				? h(
-						'button',
-						{
-							type: 'button',
-							class: 'button small',
-							'data-diff-list': '',
-							onclick: () => ctx.openDrawer('diff'),
-						},
-						'Diff list',
-					)
-				: null,
+			emptyListButton,
 			h(
 				'button',
 				{
@@ -282,6 +275,7 @@ export function createDiffView(
 				'Back to docs',
 			),
 		)
+	}
 
 	const releaseBanner = h('section', {
 		class: 'diff-release-banner',

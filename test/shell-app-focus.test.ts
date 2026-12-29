@@ -20,6 +20,7 @@ import {
 	captureClipboard,
 	click,
 	data,
+	drawerTabButton,
 	element,
 	enter,
 	fakeWindow,
@@ -41,8 +42,10 @@ import {
 	sent,
 	setupShellApp,
 	site,
+	specimenWorkbenchButton,
 	spyFrame,
 	tabs,
+	toggleWorkbench,
 	trackApp,
 } from './shell-app-helpers.js'
 
@@ -482,16 +485,6 @@ describe('drawer and preview presentation', () => {
 	})
 })
 
-const toggleWorkbench = () =>
-	document.body.dispatchEvent(
-		new KeyboardEvent('keydown', {
-			key: 'j',
-			code: 'KeyJ',
-			bubbles: true,
-			cancelable: true,
-			...modKeyFlags(),
-		}),
-	)
 const removesFrame = (record: MutationRecord) =>
 	record.target === frame() || [...record.removedNodes].some(n => n.contains(frame()))
 
@@ -850,6 +843,7 @@ describe('Focus mode', () => {
 		expect(document.activeElement).toBe(next)
 
 		ctx.openDrawer('diff')
+		next.focus()
 		sendKey('[', next)
 		expect(ctx.store.get()).toMatchObject({ stage: 'docs', drawer: 'controls', active: ID })
 		expect(document.activeElement).toBe(next)
@@ -868,6 +862,111 @@ describe('Focus mode', () => {
 		)
 		expect(document.activeElement).toBe(element('.focus-jump'))
 	})
+
+	it('moves focus into the workbench when expanding in Focus mode and restores on collapse', async () => {
+		const { ctx } = await open('docs/docs-button.html')
+		// Open workbench in Docs first to confirm entering Focus clears the Docs opener
+		specimenWorkbenchButton(ID).click()
+		enter()
+		const jump = element('.focus-jump')
+		const collapse = element('.focus-collapse')
+		expect(document.activeElement).toBe(jump)
+
+		// Collapsing from inside the Focus panel falls back to .focus-collapse instead of a stale Docs opener
+		drawerTabButton('controls').focus()
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(collapse)
+
+		// Re-expanding from the focus bar via Mod+J focuses the workbench, and collapsing restores to jump
+		jump.focus()
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+
+		// Collapsing via Mod+J from inside the workbench restores focus back to the focus bar opener
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(jump)
+
+		// Expanding and collapsing via the collapse button returns focus to .focus-collapse
+		collapse.focus()
+		collapse.click()
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(collapse)
+
+		// Clicking a tab while collapsed opens it without hijacking focus away from that tab
+		const codeTab = drawerTabButton('code')
+		codeTab.focus()
+		codeTab.click()
+		expect(ctx.store.get().drawer).toBe('code')
+		expect(document.activeElement).toBe(codeTab)
+
+		// Stepping specimens when the active tab disappears falls back without stealing focus from pager
+		const interactionsTab = drawerTabButton('interactions')
+		interactionsTab.focus()
+		interactionsTab.click()
+		expect(ctx.store.get().drawer).toBe('interactions')
+		const next = element('[aria-label="Next specimen"]')
+		next.focus()
+		next.click()
+		expect(ctx.store.get().active).toBe(FLUID)
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(next)
+
+		// Stepping via Alt+ArrowDown while focused on a removed tab rescues focus to the fallback tab
+		const prev = element('[aria-label="Previous specimen"]')
+		prev.click()
+		expect(ctx.store.get().active).toBe(ID)
+		const activeInteractionsTab = drawerTabButton('interactions')
+		activeInteractionsTab.focus()
+		activeInteractionsTab.click()
+		expect(document.activeElement).toBe(activeInteractionsTab)
+		activeInteractionsTab.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+		)
+		expect(ctx.store.get().active).toBe(FLUID)
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+	})
+
+	it('rescues Focus mode drawer focus when Alt+ArrowDown leaves Diff from a focused diff item', async () => {
+		const { ctx } = await open(
+			'docs/docs-button.html',
+			makeDiffAndSourceFetch({
+				schema: 1,
+				base: 'main',
+				head: 'feat',
+				entries: [
+					{
+						example: ID,
+						framework: 'react',
+						environment: 'light-ltr',
+						status: 'changed',
+						visual: null,
+						behavior: { before: 'button "A"', after: 'button "B"' },
+					},
+				],
+			}),
+		)
+		enter()
+		await ctx.loadDiff()
+		runCommand(ctx, 'tab:diff')
+		const diffItem = must(
+			document.querySelector<HTMLButtonElement>('.diff-item[aria-current="true"]'),
+		)
+		expect(document.activeElement).toBe(diffItem)
+
+		diffItem.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+		)
+		expect(ctx.store.get()).toMatchObject({ stage: 'docs', drawer: 'controls', active: FLUID })
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+	})
+
 	it('opens a shared specimen directly, pages with buttons and keys and searches specimens', async () => {
 		history.replaceState(
 			null,

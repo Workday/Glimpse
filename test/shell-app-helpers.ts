@@ -336,7 +336,7 @@ export interface FakeCanvas {
 	emptyOnReset: boolean
 }
 
-export function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
+export function respondLikeCanvas(win: ReturnType<typeof fakeWindow>, exampleId = ID): FakeCanvas {
 	let defaults: PropsPayload = { label: 'Press me', size: 'md', disabled: false }
 	const canvas: FakeCanvas = {
 		framework: 'react',
@@ -356,7 +356,7 @@ export function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanva
 		const requestId = m && 'requestId' in m ? (m.requestId ?? null) : null
 		const state = (type: 'glimpse:ready' | 'glimpse:state') => ({
 			type,
-			id: ID,
+			id: exampleId,
 			framework: canvas.framework,
 			props: { ...canvas.props },
 			requestId,
@@ -608,10 +608,10 @@ export function pauseRunCanvas(win: ReturnType<typeof fakeWindow>) {
 	return { events, pendingRuns }
 }
 
-export const loaded = (win: unknown, framework = 'react', agent = false) =>
+export const loaded = (win: unknown, framework = 'react', agent = false, id = ID) =>
 	fromCanvas(win, {
 		type: 'glimpse:ready',
-		id: ID,
+		id,
 		framework,
 		props: { label: 'Press me', size: 'md', disabled: false },
 		requestId: null,
@@ -622,6 +622,22 @@ export function fromCanvas(source: unknown, message: unknown, origin = window.lo
 	const event = new MessageEvent('message', { data: message, origin })
 	Object.defineProperty(event, 'source', { value: source })
 	window.dispatchEvent(event)
+}
+
+export function drawerTabButton(tab: string): HTMLButtonElement {
+	return must(document.querySelector<HTMLButtonElement>(`ui-tabs-tab[value="${tab}"] button`))
+}
+
+export function toggleWorkbench() {
+	return document.body.dispatchEvent(
+		new KeyboardEvent('keydown', {
+			key: 'j',
+			code: 'KeyJ',
+			bubbles: true,
+			cancelable: true,
+			...modKeyFlags(),
+		}),
+	)
 }
 
 export function specimenWorkbenchButton(id: string): HTMLButtonElement {

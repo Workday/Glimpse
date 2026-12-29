@@ -96,13 +96,17 @@ export function createDrawer(
 			),
 		)
 		tab.addEventListener('click', () => {
-			if (ctx.store.get().focus && ctx.store.get().drawer !== t.id) ctx.openDrawer(t.id)
+			if (ctx.store.get().focus && ctx.store.get().drawer !== t.id)
+				ctx.openDrawer(t.id, undefined, { focus: false })
 		})
 		return { id: t.id, tab }
 	})
+	let drawerEl: HTMLElement | null = null
 	const syncTabs = () => {
 		const state = ctx.store.get()
 		const visible = state.focus ? focusTabs(ctx) : docsTabs
+		const active = document.activeElement
+		const hadFocus = active instanceof Node && drawerEl !== null && drawerEl.contains(active)
 		let position = 0
 		for (const { id, tab } of buttons) {
 			if (!visible.some(t => t.id === id)) tab.remove()
@@ -112,7 +116,7 @@ export function createDrawer(
 			}
 		}
 		if (state.focus && state.drawer && !visible.some(t => t.id === state.drawer))
-			ctx.openDrawer(visible[0]?.id ?? 'webmcp')
+			ctx.openDrawer(visible[0]?.id ?? 'webmcp', undefined, { focus: hadFocus })
 	}
 	syncTabs()
 	ctx.on('active', syncTabs)
@@ -151,7 +155,8 @@ export function createDrawer(
 	tabs.addEventListener('valuechange', event => {
 		const value = detailValue(event)
 		const tab = available.find(t => t.id === value)
-		if (tab && ctx.store.get().drawer !== tab.id) ctx.openDrawer(tab.id)
+		if (tab && ctx.store.get().drawer !== tab.id)
+			ctx.openDrawer(tab.id, undefined, { focus: false })
 	})
 	ctx.store.subscribe((state, previous) => {
 		if (state.focus !== previous.focus) syncTabs()
@@ -161,6 +166,7 @@ export function createDrawer(
 		}
 	})
 	const drawer = h('aside', { class: 'drawer', 'aria-label': 'Workbench' }, split, tabs, status)
+	drawerEl = drawer
 	syncDiffBadge()
 	syncA11yBadge()
 	const track = (event: Event) => {

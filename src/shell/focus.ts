@@ -99,7 +99,8 @@ function transition(ctx: Ctx, kind: FocusTransition, update: () => void) {
 
 function selectSpecimen(ctx: Ctx, id: string) {
 	ctx.setActive(id)
-	if (ctx.store.get().stage === 'diff') ctx.openDrawer(defaultFocusTab(ctx))
+	if (ctx.store.get().stage === 'diff')
+		ctx.openDrawer(defaultFocusTab(ctx), undefined, { focus: false })
 }
 
 export function openFocusExample(ctx: Ctx, id: string): boolean {

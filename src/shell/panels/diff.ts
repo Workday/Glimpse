@@ -141,7 +141,12 @@ export function diffPanel(
 		if (mode === 'live') {
 			body.replaceChildren(...liveDiffPanel.render(header, modeBar, liveEdited))
 			if (scroller) scroller.scrollTop = savedScroll
-			focusModeControl()
+			if (shouldFocusMode) focusModeControl()
+			else if (focusedKey) {
+				const liveButtons = body.querySelectorAll<HTMLButtonElement>('.diff-item[data-diff-key]')
+				const match = [...liveButtons].find(b => b.dataset['diffKey'] === focusedKey)
+				;(match ?? liveButtons[0])?.focus()
+			}
 			return
 		}
 
