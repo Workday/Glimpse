@@ -748,7 +748,7 @@ export function createHomeAgentSplit(
 		menu.hidden = !open
 		toggle.setAttribute('aria-expanded', String(open))
 	}
-	toggle.addEventListener('click', () => setOpen(menu.hidden))
+	toggle.addEventListener('click', () => setOpen(Boolean(menu.hidden)))
 	const dismiss = () => {
 		setOpen(false)
 		toggle.focus()
@@ -997,7 +997,7 @@ export function createAgentRail(
 		menu.hidden = !open
 		toggle.setAttribute('aria-expanded', String(open))
 	}
-	toggle.addEventListener('click', () => setOpen(menu.hidden))
+	toggle.addEventListener('click', () => setOpen(Boolean(menu.hidden)))
 	const dismiss = () => {
 		setOpen(false)
 		toggle.focus()

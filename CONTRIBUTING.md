@@ -22,7 +22,7 @@ npm run test:tear
 
 Available scripts:
 
-- `npm run typecheck` — TypeScript type checking (`tsc --noEmit`)
+- `npm run typecheck` — TypeScript type checking (`tsgo --noEmit`)
 - `npm run lint` — type-aware `oxlint` with `--deny-warnings`
 - `npm run format:check` — Prettier formatting check (`npm run format` to fix)
 - `npm run test` — full Vitest suite

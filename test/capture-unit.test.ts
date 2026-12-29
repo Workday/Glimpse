@@ -10,6 +10,7 @@ import {
 	runAuditOnPage,
 	settlePage,
 	storeImage,
+	validateStepTimeout,
 } from '../src/capture.js'
 import { sha256 } from '../src/cache.js'
 import { CdpError } from '../src/cdp.js'
@@ -336,5 +337,16 @@ describe('accessibility tree normalization and behavior log', () => {
 		)
 		expect(unavailable.error).toBe('Accessibility audit is unavailable')
 		expect(unavailable.report?.available).toBe(false)
+	})
+})
+
+describe('validateStepTimeout', () => {
+	it('accepts undefined and integers within 50..15000 and rejects invalid values', () => {
+		expect(validateStepTimeout(undefined)).toBeUndefined()
+		expect(validateStepTimeout(50)).toBe(50)
+		expect(validateStepTimeout(15_000)).toBe(15_000)
+		for (const bad of [0, 49, 15_001, 1500.5, Number.NaN, Number.POSITIVE_INFINITY]) {
+			expect(() => validateStepTimeout(bad)).toThrow(/Invalid stepTimeoutMs/)
+		}
 	})
 })

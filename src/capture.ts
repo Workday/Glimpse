@@ -28,6 +28,8 @@ import {
 	type HostMessage,
 	MAX_STATES_PER_EXAMPLE,
 	MAX_STATE_NAME_LENGTH,
+	MAX_STEP_TIMEOUT_MS,
+	MIN_STEP_TIMEOUT_MS,
 	type Step,
 	decodeCanvasMessage,
 	decodeSteps,
@@ -72,6 +74,7 @@ export interface CaptureOptions extends BrowserOptions {
 		threshold: number
 	}
 	audit?: boolean | undefined
+	stepTimeoutMs?: number | undefined
 }
 
 export interface TargetAuditResult {
@@ -110,6 +113,24 @@ export function validateConcurrency(value: number | undefined, label = 'concurre
 	if (value === undefined) return DEFAULT_CONCURRENCY
 	if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > MAX_CONCURRENCY)
 		throw new GlimpseError(`Invalid ${label}: ${value}`)
+	return value
+}
+
+export function validateStepTimeout(
+	value: number | undefined,
+	label = 'stepTimeoutMs',
+): number | undefined {
+	if (value === undefined) return undefined
+	if (
+		typeof value !== 'number' ||
+		!Number.isInteger(value) ||
+		value < MIN_STEP_TIMEOUT_MS ||
+		value > MAX_STEP_TIMEOUT_MS
+	) {
+		throw new GlimpseError(
+			`Invalid ${label}: ${value} (expected an integer between ${MIN_STEP_TIMEOUT_MS} and ${MAX_STEP_TIMEOUT_MS})`,
+		)
+	}
 	return value
 }
 
@@ -981,6 +1002,7 @@ async function runSingleStep(
 	step: Step,
 	runId: string,
 	deadline: number,
+	stepTimeoutMs?: number,
 ): Promise<{ ok: boolean; error: string | null; tainted: boolean; timedOut: boolean }> {
 	const remaining = deadline - Date.now()
 	if (remaining <= 0) {
@@ -991,14 +1013,23 @@ async function runSingleStep(
 			timedOut: true,
 		}
 	}
-	const budget = Math.min(RUN_TIMEOUT_MS, remaining)
+	const stepCap =
+		stepTimeoutMs !== undefined ? Math.min(RUN_TIMEOUT_MS, stepTimeoutMs + 5_000) : RUN_TIMEOUT_MS
+	const budget = Math.min(stepCap, remaining)
 	const hostTimeout = budget > 250 ? budget - 200 : budget
 	let raw: unknown
 	try {
 		raw = await page.evaluate(
 			hostCall,
 			[
-				[{ type: 'glimpse:run-steps', runId, steps: [step] }],
+				[
+					{
+						type: 'glimpse:run-steps',
+						runId,
+						steps: [step],
+						...(stepTimeoutMs !== undefined ? { timeoutMs: stepTimeoutMs } : {}),
+					},
+				],
 				'glimpse:run-complete',
 				runId,
 				hostTimeout,
@@ -1242,9 +1273,10 @@ async function replay(
 	id: string,
 	deadline: number,
 	behavior?: BehaviorLog,
+	stepTimeoutMs?: number,
 ): Promise<string | null> {
 	for (const [index, step] of steps.entries()) {
-		const result = await runSingleStep(page, step, `r${id}_${index}`, deadline)
+		const result = await runSingleStep(page, step, `r${id}_${index}`, deadline, stepTimeoutMs)
 		const tainted = result.tainted || result.timedOut
 		const error = result.ok && !tainted ? null : result.error || 'Interaction step failed'
 		behavior?.push(
@@ -1272,6 +1304,7 @@ async function visitTarget(
 		error: string | null,
 	) => Promise<void>,
 	behavior?: BehaviorLog,
+	stepTimeoutMs?: number,
 ) {
 	const states = includeStates ? target.states : []
 	for (const [index, state] of [null, ...states].entries()) {
@@ -1289,7 +1322,7 @@ async function visitTarget(
 		if (error !== null) behavior?.push(`error: ${clip(error)}`)
 		if (error === null || !state) await settlePage(page, deadline)
 		if (error === null && state?.steps)
-			error = await replay(page, state.steps, String(index), deadline, behavior)
+			error = await replay(page, state.steps, String(index), deadline, behavior, stepTimeoutMs)
 		await visit(name, page, deadline, error)
 		if (error !== null) await session.discard()
 		else session.markDirty()
@@ -1525,6 +1558,7 @@ interface TargetCaptureOutcome {
 }
 
 export async function captureTargets(targets: CaptureTarget[], options: CaptureOptions) {
+	const stepTimeoutMs = validateStepTimeout(options.stepTimeoutMs)
 	const { results, chrome } = await runWorkers(
 		targets,
 		options,
@@ -1576,6 +1610,7 @@ export async function captureTargets(targets: CaptureTarget[], options: CaptureO
 					}
 				},
 				behavior,
+				stepTimeoutMs,
 			)
 			if (!visual) throw new GlimpseError('Missing initial capture')
 			return {

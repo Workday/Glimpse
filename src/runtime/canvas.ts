@@ -568,8 +568,8 @@ export function createCanvas(options: CanvasOptions): Canvas {
 		}
 	}
 
-	async function runSteps(runId: string, steps: Step[]): Promise<void> {
-		const runTimeoutMs = options.runTimeoutMs ?? RUN_TIMEOUT_MS
+	async function runSteps(runId: string, steps: Step[], timeoutOverrideMs?: number): Promise<void> {
+		const runTimeoutMs = timeoutOverrideMs ?? options.runTimeoutMs ?? RUN_TIMEOUT_MS
 		const controller = new AbortController()
 		const deadline = win.setTimeout(
 			() => controller.abort(new Error(`Timed out after ${runTimeoutMs}ms`)),
@@ -735,7 +735,7 @@ export function createCanvas(options: CanvasOptions): Canvas {
 					return
 				}
 				case 'glimpse:run-steps':
-					await runSteps(message.runId, message.steps)
+					await runSteps(message.runId, message.steps, message.timeoutMs)
 					return
 				case 'glimpse:inspect':
 					post({ type: 'glimpse:inspection', inspection: inspect(scope), requestId })

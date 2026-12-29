@@ -927,7 +927,7 @@ export function createOutline(
 			'aria-controls': popover.id,
 			'aria-keyshortcuts': 'Alt+O',
 			title: 'On this page',
-			onclick: () => toggle(popover.hidden),
+			onclick: () => toggle(Boolean(popover.hidden)),
 		},
 		number,
 		title,
@@ -1161,7 +1161,7 @@ export function createOutline(
 			if (event.ctrlKey || event.metaKey || event.shiftKey || isEditing(event)) return
 			if (event.code === 'KeyO' || event.key.toLowerCase() === 'o') {
 				event.preventDefault()
-				if (popover.contains(el)) toggle(popover.hidden)
+				if (popover.contains(el)) toggle(Boolean(popover.hidden))
 				else focusCurrent()
 			}
 		},
