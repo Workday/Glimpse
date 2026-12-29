@@ -173,7 +173,7 @@ runs:
                   for (const result of run.results ?? []) {
                     for (const loc of result.locations ?? []) {
                       const art = loc?.physicalLocation?.artifactLocation;
-                      if (art && typeof art.uri === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(art.uri) && !art.uri.startsWith("/") && !art.uri.startsWith(prefix)) {
+                      if (art && typeof art.uri === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(art.uri) && !art.uri.startsWith("/")) {
                         art.uri = prefix + art.uri.replace(/^\.\//, "");
                       }
                     }
