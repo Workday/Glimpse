@@ -84,6 +84,7 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 	const overlay = h('div', { class: 'nav-hints', 'aria-hidden': 'true' })
 	const open = new Set([PINNED_PATH, ...navAncestors(currentNode).map(node => node.path)])
 	let anchor: HTMLElement | null = null
+	let returnFocus: HTMLElement | null = null
 	let filtering = false
 	let usingKeyboard = false
 	let messageTimer: ReturnType<typeof setTimeout> | undefined
@@ -95,7 +96,11 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		leave() {
 			if (anchor) close(true)
 			else if (options.isOverlay() && store.get().nav) return false
-			else options.focusStage()
+			else if (returnFocus?.isConnected) {
+				const target = returnFocus
+				returnFocus = null
+				target.focus()
+			} else options.focusStage()
 			return true
 		},
 	})
@@ -672,7 +677,10 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 	const { signal } = events
 	const outside = (event: Event) => {
 		if (!(event.target instanceof Node)) return
-		if (!el.contains(event.target)) close()
+		if (!el.contains(event.target)) {
+			returnFocus = null
+			close()
+		}
 	}
 	document.addEventListener('pointerdown', outside, { signal })
 	document.addEventListener('click', outside, { signal, capture: true })
@@ -706,6 +714,7 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 	const position = tree.order.findIndex(node => node === currentNode)
 	const revealCurrent = (trigger?: HTMLElement): boolean => {
 		if (store.get().focus || !currentNode) return false
+		returnFocus = store.get().nav ? (trigger ?? null) : null
 		revealPath(currentNode.path, trigger)
 		return true
 	}

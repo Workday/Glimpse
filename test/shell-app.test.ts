@@ -7979,13 +7979,29 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		fromCanvas(win, { type: 'glimpse:exit-preview' })
 		expect(document.activeElement).toBe(navFilter)
 
-		// Focused iframe in docs mode (nav open) jumps straight to the current doc in navigation
+		// Focused iframe in docs mode (nav open) jumps straight to the current doc in navigation and Esc returns to the originating specimen
 		const focusSpy = vi.spyOn(window, 'focus').mockImplementation(() => {})
 		onTestFinished(() => focusSpy.mockRestore())
 		iframe.focus()
 		expect(document.activeElement).toBe(iframe)
 		fromCanvas(win, { type: 'glimpse:exit-preview' })
 		expect(focusSpy).toHaveBeenCalled()
+		const openNavRow = element('.nav-scroll [aria-current="page"]')
+		expect(document.activeElement).toBe(openNavRow)
+		sendKey('Escape', openNavRow)
+		expect(document.activeElement).toBe(specimenFocus)
+
+		// Host capture fallback also exits when Alt+. lands directly on a focused iframe element
+		iframe.focus()
+		const hostExitEvent = new KeyboardEvent('keydown', {
+			key: '.',
+			code: 'Period',
+			altKey: true,
+			bubbles: true,
+			cancelable: true,
+		})
+		iframe.dispatchEvent(hostExitEvent)
+		expect(hostExitEvent.defaultPrevented).toBe(true)
 		expect(document.activeElement).toBe(element('.nav-scroll [aria-current="page"]'))
 
 		// Focused iframe in docs mode (nav collapsed) opens nav popover and Esc returns to specimen Focus button (not back to iframe)

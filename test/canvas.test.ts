@@ -1894,18 +1894,32 @@ describe('ephemeral variant hot-swap', () => {
 			}
 			expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toEqual([])
 
-			// Component handling Alt+. with preventDefault() takes precedence
-			input.addEventListener('keydown', e => e.preventDefault(), { once: true })
-			const blocked = new KeyboardEvent('keydown', {
+			// Components calling stopPropagation() on keydown cannot trap Alt+. (captured on window)
+			input.addEventListener('keydown', e => e.stopPropagation(), { once: true })
+			const stopped = new KeyboardEvent('keydown', {
 				key: '.',
 				code: 'Period',
 				altKey: true,
 				bubbles: true,
 				cancelable: true,
 			})
-			input.dispatchEvent(blocked)
-			expect(blocked.defaultPrevented).toBe(true)
-			expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toEqual([])
+			input.dispatchEvent(stopped)
+			expect(stopped.defaultPrevented).toBe(true)
+			expect(
+				host.received.map(r => r.message).filter(m => m.type === 'glimpse:exit-preview'),
+			).toEqual([{ type: 'glimpse:exit-preview' }])
+
+			// Already-prevented events are ignored
+			const prevented = new KeyboardEvent('keydown', {
+				key: '.',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			})
+			prevented.preventDefault()
+			input.dispatchEvent(prevented)
+			expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toHaveLength(1)
 
 			// Unhandled Alt+. (including macOS Option+. producing "≥") posts glimpse:exit-preview even from an editable control
 			const exit = new KeyboardEvent('keydown', {
@@ -1917,9 +1931,7 @@ describe('ephemeral variant hot-swap', () => {
 			})
 			input.dispatchEvent(exit)
 			expect(exit.defaultPrevented).toBe(true)
-			expect(
-				host.received.map(r => r.message).filter(m => m.type === 'glimpse:exit-preview'),
-			).toEqual([{ type: 'glimpse:exit-preview' }])
+			expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toHaveLength(2)
 
 			// Replayed interaction steps pressing Alt+. do not trigger a host preview exit
 			const done = host.next('glimpse:run-complete')
@@ -1931,7 +1943,7 @@ describe('ephemeral variant hot-swap', () => {
 			await done
 			expect(
 				host.received.map(r => r.message).filter(m => m.type === 'glimpse:exit-preview'),
-			).toHaveLength(1)
+			).toHaveLength(2)
 		} finally {
 			await c.dispose()
 		}
@@ -1946,7 +1958,7 @@ describe('ephemeral variant hot-swap', () => {
 		})
 		window.dispatchEvent(afterDispose)
 		expect(afterDispose.defaultPrevented).toBe(false)
-		expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toHaveLength(1)
+		expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toHaveLength(2)
 	})
 
 	it('does not intercept Alt+. in standalone mode and posts over MessagePort in sandbox mode', async () => {
