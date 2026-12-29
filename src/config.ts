@@ -1,12 +1,12 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, realpath, stat, writeFile } from 'node:fs/promises'
+import { mkdir, realpath, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { type RolldownPluginOption, rolldown } from 'rolldown'
 import { normalizeBasePath } from './base-path.js'
 import { GlimpseError, throwIfAborted } from './errors.js'
-import { MAX_TEXT_BYTES, isWithin, resolveInside } from './paths.js'
+import { MAX_TEXT_BYTES, isWithin, renameWithRetry, resolveInside } from './paths.js'
 import { type ResolvedRenderer, builtinRenderers } from './renderers/index.js'
 import { FAVICON_MIME_TYPES, isObject } from './util.js'
 
@@ -356,7 +356,14 @@ async function importConfig(
 	const hash = createHash('sha256').update(code).digest('hex')
 	const outFile = path.join(cacheDir, 'config', `glimpse.config.${hash.slice(0, 16)}.mjs`)
 	await mkdir(path.dirname(outFile), { recursive: true })
-	await writeFile(outFile, code)
+	const tmpFile = `${outFile}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+	try {
+		await writeFile(tmpFile, code)
+		await renameWithRetry(tmpFile, outFile)
+	} catch (error) {
+		await unlink(tmpFile).catch(() => {})
+		throw error
+	}
 	const mod: unknown = await import(pathToFileURL(outFile).href)
 	const value =
 		typeof mod === 'object' && mod !== null && 'default' in mod ? mod.default : undefined

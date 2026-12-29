@@ -1674,6 +1674,7 @@ states:
 		])
 		expect(srvA.code).toBe(0)
 		expect(srvB.code).toBe(0)
+		expect(countRebuilds(srvA.stderr)).toBeGreaterThanOrEqual(1)
 		expect(countRebuilds(srvA.stderr)).toBeLessThanOrEqual(3)
 		expect(countRebuilds(srvB.stderr)).toBeLessThanOrEqual(3)
 	}, 90_000)
