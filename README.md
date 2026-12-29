@@ -381,10 +381,10 @@ Pro, Node v24.11.1 (median across runs; reproduce with `npm run build && node sc
 | ------------------------------------- | ---------------------------- |
 | Required runtime dependencies         | **1** (`rolldown`)           |
 | Published npm tarball                 | **493 KB** packed (89 files) |
-| `glimpse dev` cold boot (80 variants) | **~400 ms**                  |
-| `glimpse build` cold static site      | **~530 ms** (88 chunks)      |
-| `glimpse build` warm cached rebuild   | **~295 ms** (81/81 cached)   |
-| Single-component edit rebuild         | **~420 ms**                  |
+| `glimpse dev` cold boot (80 variants) | **~270 ms**                  |
+| `glimpse build` cold static site      | **~325 ms** (88 chunks)      |
+| `glimpse build` warm cached rebuild   | **~190 ms** (81/81 cached)   |
+| Single-component edit rebuild         | **~280 ms**                  |
 
 | Capability                  | Glimpse                                  | Storybook                         | Ladle / Histoire               |
 | --------------------------- | ---------------------------------------- | --------------------------------- | ------------------------------ |

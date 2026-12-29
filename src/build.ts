@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
 	chmod,
+	copyFile,
 	lstat,
 	mkdir,
 	mkdtemp,
@@ -62,7 +63,7 @@ import {
 	type PlaygroundVariant,
 	decodePlaygroundManifest,
 } from './playground-manifest.js'
-import { type DocAsset, MAX_TOTAL_DOC_ASSET_BYTES, loadProject } from './project.js'
+import { type DocAsset, MAX_TOTAL_DOC_ASSET_BYTES, type Project, loadProject } from './project.js'
 import {
 	HOME_PAGE,
 	LLMS_FILE,
@@ -212,9 +213,46 @@ function isPublishableSource(root: string, file: string): boolean {
 	)
 }
 
+interface RelatedCache {
+	real: Map<string, Promise<string | null>>
+	bytes: Map<string, Promise<Buffer | null>>
+	imports: Map<string, string[]>
+}
+
+function createRelatedCache(): RelatedCache {
+	return { real: new Map(), bytes: new Map(), imports: new Map() }
+}
+
+function cachedLocalImports(cache: RelatedCache, file: string, source: string): string[] {
+	const existing = cache.imports.get(file)
+	if (existing) return existing
+	const parsed = localImports(file, source)
+	cache.imports.set(file, parsed)
+	return parsed
+}
+
+function cachedRealpath(cache: RelatedCache, candidate: string): Promise<string | null> {
+	let pending = cache.real.get(candidate)
+	if (!pending) {
+		pending = realpath(candidate).catch(() => null)
+		cache.real.set(candidate, pending)
+	}
+	return pending
+}
+
+function cachedReadBytes(cache: RelatedCache, root: string, real: string): Promise<Buffer | null> {
+	let pending = cache.bytes.get(real)
+	if (!pending) {
+		pending = readRegularFileInside(root, real, MAX_RELATED_BYTES)
+		cache.bytes.set(real, pending)
+	}
+	return pending
+}
+
 async function resolveRelatedFiles(
 	root: string,
 	entry: RelatedFile,
+	cache: RelatedCache,
 	signal?: AbortSignal,
 ): Promise<RelatedFile[]> {
 	const queue = [{ file: entry, depth: 0 }]
@@ -224,7 +262,7 @@ async function resolveRelatedFiles(
 	let attempts = 0
 	for (const { file, depth } of queue) {
 		if (depth === MAX_RELATED_DEPTH) break
-		for (const specifier of new Set(localImports(file.path, file.source))) {
+		for (const specifier of new Set(cachedLocalImports(cache, file.path, file.source))) {
 			if (!/^\.\.?\//.test(specifier) || /[?#\\\p{Cc}]/u.test(specifier)) continue
 			const target = path.resolve(root, path.dirname(file.path), specifier)
 			for (const candidate of importCandidates(target)) {
@@ -233,11 +271,11 @@ async function resolveRelatedFiles(
 				if (!isPublishableSource(root, candidate)) continue
 				const relative = toPosix(path.relative(root, candidate))
 				if (seen.has(relative)) break
-				const real = await realpath(candidate).catch(() => null)
+				const real = await cachedRealpath(cache, candidate)
 				if (!real) continue
 				if (real !== candidate) break
-				const bytes = await readRegularFileInside(root, real, remaining)
-				if (!bytes) break
+				const bytes = await cachedReadBytes(cache, root, real)
+				if (!bytes || bytes.length > remaining) break
 				remaining -= bytes.length
 				seen.add(relative)
 				const dependency = { path: relative, source: bytes.toString('utf8') }
@@ -249,6 +287,27 @@ async function resolveRelatedFiles(
 		}
 	}
 	return related
+}
+
+async function collectRelatedFiles(
+	root: string,
+	project: Project,
+	signal?: AbortSignal,
+): Promise<Map<string, RelatedFile[]>> {
+	const cache = createRelatedCache()
+	const unique: RelatedFile[] = []
+	const seen = new Set<string>()
+	for (const variant of project.examples.flatMap(e => e.variants)) {
+		if (seen.has(variant.relFile)) continue
+		seen.add(variant.relFile)
+		unique.push({ path: variant.relFile, source: variant.source })
+	}
+	const resolved = await Promise.all(
+		unique.map(
+			async entry => [entry.path, await resolveRelatedFiles(root, entry, cache, signal)] as const,
+		),
+	)
+	return new Map(resolved)
 }
 
 export async function build(
@@ -383,17 +442,29 @@ export async function buildWithProject(
 	}
 	pullSharing(new Set([...stale].flatMap(k => (cache.units[k] ? sharedOf(cache.units[k]) : []))))
 
+	const a11yPromise = buildA11yBundle(config, dev, cache.filesDir)
+	const shellPromise = readShell(dev)
+	const relatedPromise = collectRelatedFiles(config.root, project, signal)
+	void a11yPromise.catch(() => {})
+	void shellPromise.catch(() => {})
+	void relatedPromise.catch(() => {})
+
 	const records = new Map(reused)
 	while (stale.size > 0) {
 		const batch = [...units.values()].filter(u => stale.has(u.key))
 		const { outputs, consumed, guarded } = await bundleUnits(batch, config, dev, cache.filesDir)
 		const after = new FileHasher(config.root)
-		const fresh = new Map<string, UnitRecord>()
-		for (const unit of batch) {
-			const out = outputs.get(unit.key)
-			if (!out) throw new GlimpseError(`No bundle output for ${unit.key}`)
-			fresh.set(unit.key, await createRecord(unit, out, config.root, after, consumed, guarded))
-		}
+		const freshEntries = await Promise.all(
+			batch.map(async unit => {
+				const out = outputs.get(unit.key)
+				if (!out) throw new GlimpseError(`No bundle output for ${unit.key}`)
+				return [
+					unit.key,
+					await createRecord(unit, out, config.root, after, consumed, guarded),
+				] as const
+			}),
+		)
+		const fresh = new Map<string, UnitRecord>(freshEntries)
 		throwIfAborted(signal)
 		if (pullSharing(new Set([...fresh.values()].flatMap(sharedModuleKeys)))) continue
 		for (const [key, record] of fresh) records.set(key, record)
@@ -402,7 +473,7 @@ export async function buildWithProject(
 
 	const runtime = records.get(RUNTIME_UNIT)
 	if (!runtime) throw new GlimpseError('Preview runtime failed to build')
-	const a11y = await buildA11yBundle(config, dev, cache.filesDir)
+	const [a11y, shell, related] = await Promise.all([a11yPromise, shellPromise, relatedPromise])
 	throwIfAborted(signal)
 	const manifest = createManifest(project, records, runtime, config, a11y)
 
@@ -429,14 +500,7 @@ export async function buildWithProject(
 		}
 		docAssets.set(asset.output, asset)
 	}
-	const shell = await readShell(dev)
 	const data = serializeShellData(createShellData(project, manifest, config))
-	const related = new Map<string, RelatedFile[]>()
-	for (const variant of project.examples.flatMap(e => e.variants)) {
-		if (related.has(variant.relFile)) continue
-		const entry = { path: variant.relFile, source: variant.source }
-		related.set(entry.path, await resolveRelatedFiles(config.root, entry, signal))
-	}
 	const sourceWrites: [string, string][] = [...createDocSources(project, related)].map(
 		([docId, sources]) => [docSourcePath(docId), `${JSON.stringify(sources)}\n`],
 	)
@@ -623,8 +687,7 @@ export async function buildWithProject(
 		const stagingTasks: Array<() => Promise<void>> = [
 			...[...files].map(file => async () => {
 				throwIfAborted(signal)
-				const content = await readFile(path.join(cache.filesDir, file))
-				await writeFile(stagingPath(file), content)
+				await copyFile(path.join(cache.filesDir, file), stagingPath(file))
 			}),
 			...[...docAssets.values()].map(asset => async () => {
 				throwIfAborted(signal)
@@ -639,8 +702,10 @@ export async function buildWithProject(
 			}),
 			...shell.files.map(name => async () => {
 				throwIfAborted(signal)
-				const content = await readFile(path.join(SHELL_DIR, name))
-				await writeFile(stagingPath(path.posix.join(SHELL_ASSET_DIR, name)), content)
+				await copyFile(
+					path.join(SHELL_DIR, name),
+					stagingPath(path.posix.join(SHELL_ASSET_DIR, name)),
+				)
 			}),
 			...writes.map(([file, content]) => async () => {
 				throwIfAborted(signal)
@@ -676,7 +741,7 @@ export async function buildWithProject(
 	} finally {
 		if (!published) await rm(staging, { recursive: true, force: true }).catch(() => {})
 	}
-	await cache.save(records)
+	await cache.save(records, a11y ? [a11y.entry, ...(a11y.map ? [a11y.map] : [])] : [])
 
 	const externals = new Map<string, DevExternal>()
 	if (dev) {
