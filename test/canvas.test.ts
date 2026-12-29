@@ -1796,6 +1796,7 @@ describe('ephemeral variant hot-swap', () => {
 			host.send({
 				type: 'glimpse:inspect-element',
 				selector: '.shadow-cta',
+				styles: ['backgroundColor'],
 				requestId: 'el-2',
 			})
 			expect(await shadowMsg).toMatchObject({
@@ -1809,6 +1810,23 @@ describe('ephemeral variant hot-swap', () => {
 					name: 'Shadow Action',
 				},
 			})
+
+			const crossShadowMiss = host.next('glimpse:element-inspection')
+			host.send({
+				type: 'glimpse:inspect-element',
+				selector: 'div .missing-in-shadow',
+				requestId: 'el-2b',
+			})
+			const crossShadowRes = expectElementInspectionMessage(await crossShadowMiss)
+			expect(crossShadowRes).toMatchObject({
+				type: 'glimpse:element-inspection',
+				requestId: 'el-2b',
+				inspection: {
+					found: false,
+					matchCount: 0,
+				},
+			})
+			expect(crossShadowRes.inspection.hint).toContain('shadow roots')
 
 			const pwMsg = host.next('glimpse:element-inspection')
 			host.send({

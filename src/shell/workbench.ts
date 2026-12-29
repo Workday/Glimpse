@@ -66,11 +66,10 @@ export function createWorkbenchApi(
 			const inspection = await ctx.inspectAx(specimen.example.id)
 			return { example: specimen.example.id, inspection }
 		},
-		async inspectElement(example, selector, styles) {
+		async inspectElement(example, selector, styles, framework) {
 			const specimen = example ? specimens.get(example) : ctx.active()
 			if (!specimen) throw new Error('Open the example first (glimpse_open_example)')
-			const inspection = await ctx.inspectElement(specimen.example.id, selector, styles)
-			return { example: specimen.example.id, inspection }
+			return ctx.inspectElement(specimen.example.id, selector, styles, framework)
 		},
 		async previewHtml(example, previewOptions) {
 			const specimen = example ? specimens.get(example) : ctx.active()

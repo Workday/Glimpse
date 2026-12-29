@@ -165,12 +165,20 @@ export function createPreviewActions(
 			}
 			return result
 		},
-		async inspectElement(example, selector, styles) {
+		async inspectElement(example, selector, styles, framework) {
 			const specimen = example ? specimens.get(example) : ctx.active()
 			if (!specimen?.iframe) throw new Error('No live example is active')
-			await specimen.ready()
+			if (framework && specimen.liveFramework !== framework) await specimen.open(framework)
+			else await specimen.ready()
 			if (!specimen.iframe) throw new Error('Preview is not mounted')
-			return bridge.inspectElement(specimen.iframe, selector, styles)
+			const inspection = await bridge.inspectElement(specimen.iframe, selector, styles)
+			const state = store.get()
+			return {
+				example: specimen.example.id,
+				framework: specimen.liveFramework ?? specimen.framework,
+				env: { theme: state.env.theme, dir: state.env.dir },
+				inspection,
+			}
 		},
 		async previewHtml(example, previewOptions = {}) {
 			const specimen = example ? specimens.get(example) : ctx.active()

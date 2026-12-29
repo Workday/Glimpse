@@ -298,6 +298,10 @@ export class CdpClient {
 		})
 	}
 
+	get closed(): boolean {
+		return this.closedError !== undefined
+	}
+
 	close(): void {
 		this.fail(new CdpError('CDP connection closed', 'closed'))
 		if (!this.socket.destroyed) {

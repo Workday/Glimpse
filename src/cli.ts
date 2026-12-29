@@ -357,37 +357,67 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 	try {
 		if (command === 'mcp') {
 			throwIfAborted(io.signal)
-			const mcpConfig =
-				mcpUrl === undefined
-					? await loadConfig({
-							root: io.cwd,
-							...(values.config === undefined ? {} : { configFile: values.config }),
-							...(io.signal ? { signal: io.signal } : {}),
-						})
-					: undefined
-			const backend = createBrowserMcpBackend({
-				...(mcpUrl !== undefined ? { url: mcpUrl } : {}),
-				...(mcpConfig !== undefined ? { config: mcpConfig } : {}),
-				...(values.config !== undefined ? { configFile: values.config } : {}),
-				...(values.baseline !== undefined ? { baseline: values.baseline } : {}),
-				...(values.chrome !== undefined ? { chrome: values.chrome } : {}),
-				...(io.signal ? { signal: io.signal } : {}),
-				log: message => io.stderr(`glimpse: ${sanitizeMessage(message)}\n`),
-			})
-			const output = new Writable({
-				write(chunk, _encoding, callback) {
-					io.stdout(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
-					callback()
-				},
-			})
-			await serveMcpStdio({
-				backend,
-				input: io.stdin ?? process.stdin,
-				output,
-				...(io.signal ? { signal: io.signal } : {}),
-				log: message => io.stderr(`glimpse: ${sanitizeMessage(message)}\n`),
-			})
-			return 0
+			const mcpController = new AbortController()
+			const forwardAbort = () => mcpController.abort(io.signal?.reason)
+			io.signal?.addEventListener('abort', forwardAbort, { once: true })
+			const onStdoutError = () => mcpController.abort(new Error('stdout closed'))
+			const usesProcessStdout = io.stdin === process.stdin
+			if (usesProcessStdout) process.stdout.on('error', onStdoutError)
+			const origLog = console.log
+			const origInfo = console.info
+			const origDebug = console.debug
+			const toStderr = (...args: unknown[]) => {
+				const text = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')
+				io.stderr(`${sanitizeMessage(text)}\n`)
+			}
+			console.log = toStderr
+			console.info = toStderr
+			console.debug = toStderr
+			try {
+				const mcpConfig =
+					mcpUrl === undefined
+						? await loadConfig({
+								root: io.cwd,
+								...(values.config === undefined ? {} : { configFile: values.config }),
+								signal: mcpController.signal,
+							})
+						: undefined
+				const backend = createBrowserMcpBackend({
+					...(mcpUrl !== undefined ? { url: mcpUrl } : {}),
+					...(mcpConfig !== undefined ? { config: mcpConfig } : {}),
+					...(values.config !== undefined ? { configFile: values.config } : {}),
+					...(values.baseline !== undefined ? { baseline: values.baseline } : {}),
+					...(values.chrome !== undefined ? { chrome: values.chrome } : {}),
+					signal: mcpController.signal,
+					log: message => io.stderr(`glimpse: ${sanitizeMessage(message)}\n`),
+				})
+				const output = new Writable({
+					write(chunk, _encoding, callback) {
+						try {
+							io.stdout(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
+							callback()
+						} catch (error) {
+							mcpController.abort(error)
+							callback(error instanceof Error ? error : new Error(String(error)))
+						}
+					},
+				})
+				output.on('error', onStdoutError)
+				await serveMcpStdio({
+					backend,
+					input: io.stdin ?? process.stdin,
+					output,
+					signal: mcpController.signal,
+					log: message => io.stderr(`glimpse: ${sanitizeMessage(message)}\n`),
+				})
+				return 0
+			} finally {
+				console.log = origLog
+				console.info = origInfo
+				console.debug = origDebug
+				io.signal?.removeEventListener('abort', forwardAbort)
+				if (usesProcessStdout) process.stdout.off('error', onStdoutError)
+			}
 		}
 		if (command === 'skill') {
 			throwIfAborted(io.signal)

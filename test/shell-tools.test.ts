@@ -192,9 +192,11 @@ function setup(report: DiffReport | null = null) {
 			}),
 		),
 		inspectElement: vi.fn<NonNullable<WorkbenchApi['inspectElement']>>(
-			(example, selector, styles) =>
+			(example, selector, styles, framework) =>
 				Promise.resolve({
 					example: example ?? 'button--basic',
+					framework: framework ?? 'react',
+					env: { theme: 'light', dir: 'ltr' },
 					inspection: {
 						selector,
 						found: true,
@@ -1355,20 +1357,25 @@ describe('PR 4 WebMCP parity tools', () => {
 		expect(
 			await call('glimpse_inspect_element', {
 				example: 'button--basic',
+				framework: 'react',
 				selector: 'button.primary',
 				styles: ['display', 'color'],
 			}),
 		).toMatchObject({
 			example: 'button--basic',
+			framework: 'react',
+			env: { theme: 'light', dir: 'ltr' },
 			selector: 'button.primary',
 			found: true,
 			tag: 'button',
 			styles: { display: 'inline-flex', color: 'inline-flex' },
 		})
-		expect(api.inspectElement).toHaveBeenCalledWith('button--basic', 'button.primary', [
-			'display',
-			'color',
-		])
+		expect(api.inspectElement).toHaveBeenCalledWith(
+			'button--basic',
+			'button.primary',
+			['display', 'color'],
+			'react',
+		)
 		expect(JSON.stringify(await call('glimpse_inspect_element', { selector: '   ' }))).toContain(
 			'non-empty CSS selector',
 		)

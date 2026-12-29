@@ -77,6 +77,7 @@ export interface ElementInspection {
 	selector: string
 	found: boolean
 	matchCount: number
+	hint?: string
 	tag?: string
 	id?: string | null
 	classes?: string[]
@@ -752,8 +753,16 @@ function decodeElementInspection(value: unknown): ElementInspection | null {
 		return null
 	}
 	if (!found) {
-		if (!hasExactKeys(value, ['selector', 'found', 'matchCount'])) return null
-		return { selector, found: false, matchCount }
+		if (!hasExactKeys(value, ['selector', 'found', 'matchCount'], ['hint'])) return null
+		const hint = value['hint']
+		if (hint !== undefined && (typeof hint !== 'string' || hint.length > MAX_ELEMENT_STYLE_VALUE))
+			return null
+		return {
+			selector,
+			found: false,
+			matchCount,
+			...(hint !== undefined ? { hint } : {}),
+		}
 	}
 	if (
 		!hasExactKeys(value, [

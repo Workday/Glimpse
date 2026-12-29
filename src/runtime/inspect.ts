@@ -1090,6 +1090,10 @@ function clipText(value: string, max: number): string {
 	return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`
 }
 
+function normalizeCssProperty(prop: string): string {
+	return prop.startsWith('--') ? prop : prop.replace(/[A-Z]/g, ch => `-${ch.toLowerCase()}`)
+}
+
 export function inspectElement(
 	root: Element,
 	selector: string,
@@ -1098,7 +1102,17 @@ export function inspectElement(
 	const matches = queryAcrossShadows(root, selector)
 	const el = matches[0]
 	if (!el) {
-		return { selector, found: false, matchCount: 0 }
+		const hasCombinator = /[\s>+~]/.test(selector)
+		return {
+			selector,
+			found: false,
+			matchCount: 0,
+			...(hasCombinator
+				? {
+						hint: 'Open shadow roots are queried individually, so selectors crossing a shadow host (e.g. "my-el button") will not match; query the inner element directly (e.g. "button").',
+					}
+				: {}),
+		}
 	}
 	const active = activeElementIn(root)
 	const role = roleOf(el)
@@ -1111,7 +1125,8 @@ export function inspectElement(
 	).slice(0, MAX_ELEMENT_STYLES)
 	const styles: Record<string, string> = {}
 	if (computed) {
-		for (const prop of props) {
+		for (const rawProp of props) {
+			const prop = normalizeCssProperty(rawProp)
 			const value = computed.getPropertyValue(prop).trim()
 			if (value) styles[prop] = value.slice(0, MAX_ELEMENT_STYLE_VALUE)
 		}

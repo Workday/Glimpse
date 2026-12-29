@@ -279,4 +279,25 @@ describe('glimpse mcp stdio server', () => {
 		).toBe(2)
 		expect(stderr).toContain('Invalid --url')
 	})
+
+	it('preserves multi-byte UTF-8 characters split across stdin buffer chunks', async () => {
+		const { backend, callTool } = makeFakeBackend()
+		const harness = createStreamHarness(backend)
+		const line = Buffer.from(
+			`${JSON.stringify({
+				jsonrpc: '2.0',
+				id: 99,
+				method: 'tools/call',
+				params: { name: 'glimpse_edit_example', arguments: { source: 'const s = "é日本🚀"' } },
+			})}\n`,
+			'utf8',
+		)
+		const splitIdx = line.indexOf(Buffer.from('日', 'utf8')) + 1
+		harness.input.write(line.subarray(0, splitIdx))
+		harness.input.write(line.subarray(splitIdx))
+
+		const responses = await harness.close()
+		expect(responses).toHaveLength(1)
+		expect(callTool).toHaveBeenCalledWith('glimpse_edit_example', { source: 'const s = "é日本🚀"' })
+	})
 })
