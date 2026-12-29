@@ -90,6 +90,7 @@ export function environmentPanel(ctx: Ctx): HTMLElement {
 		],
 		[formatShortcut('alt+o'), 'On this page'],
 		[formatShortcut('alt+p'), 'Pin / unpin doc'],
+		[formatShortcut('alt+escape'), 'Exit preview'],
 		[`${formatShortcut('alt+1')}–${formatShortcut('9')}`, 'Open pin'],
 		[`${formatShortcut('1')}–${formatShortcut('9')}`, 'Select state'],
 	]

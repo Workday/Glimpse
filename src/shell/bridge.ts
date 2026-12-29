@@ -72,6 +72,7 @@ export interface BridgeOptions {
 	loadTimeoutMs?: number
 	previewOrigin?: string
 	onReadyChange?: () => void
+	onExitPreview?: (iframe: HTMLIFrameElement) => void
 }
 
 export interface Bridge {
@@ -267,6 +268,9 @@ export function createBridge(win: Window = window, options: BridgeOptions = {}):
 				if (run?.frame === frame) settle(message.runId)?.resolve(message)
 				break
 			}
+			case 'glimpse:exit-preview':
+				if (win.document.activeElement === frame.iframe) options.onExitPreview?.(frame.iframe)
+				break
 			case 'glimpse:ready':
 			case 'glimpse:height':
 			case 'glimpse:simulated-link':

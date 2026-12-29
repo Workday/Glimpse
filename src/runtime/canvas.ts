@@ -794,6 +794,23 @@ export function createCanvas(options: CanvasOptions): Canvas {
 	const onPortMessage = (event: MessageEvent) => {
 		handleHostData(event.data)
 	}
+	const onKeydown = (event: KeyboardEvent) => {
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.repeat ||
+			!event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.shiftKey ||
+			event.key !== 'Escape'
+		) {
+			return
+		}
+		event.preventDefault()
+		post({ type: 'glimpse:exit-preview' })
+	}
+	if (hasHost) win.addEventListener('keydown', onKeydown)
 	if (port) {
 		port.addEventListener('message', onPortMessage)
 		port.start()
@@ -867,6 +884,7 @@ export function createCanvas(options: CanvasOptions): Canvas {
 		dispose: () => {
 			clearHighlight()
 			root.removeEventListener('glimpse:render-error', onRenderError)
+			if (hasHost) win.removeEventListener('keydown', onKeydown)
 			if (port) {
 				port.removeEventListener('message', onPortMessage)
 				port.close()

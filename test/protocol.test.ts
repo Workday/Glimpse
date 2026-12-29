@@ -169,6 +169,7 @@ describe('decodeCanvasMessage', () => {
 			{ type: 'glimpse:state', id: null, framework: null, props: {}, requestId: null },
 			{ type: 'glimpse:error', message: 'boom', requestId: 'r2' },
 			{ type: 'glimpse:height', height: 240 },
+			{ type: 'glimpse:exit-preview' },
 			{ type: 'glimpse:simulated-link', name: 'My Tasks', href: '/tasks' },
 			{ type: 'glimpse:step', runId: 'r', index: 2, ok: false, error: 'No element' },
 			{ type: 'glimpse:run-complete', runId: 'r', ok: true, inspection, tainted: false },
@@ -191,6 +192,7 @@ describe('decodeCanvasMessage', () => {
 		['oversized link', { type: 'glimpse:simulated-link', name: 'Tasks', href: 'a'.repeat(2049) }],
 		['invalid link name', { type: 'glimpse:simulated-link', name: {}, href: '/tasks' }],
 		['fractional heights', { type: 'glimpse:height', height: 1.5 }],
+		['exit-preview with extra keys', { type: 'glimpse:exit-preview', extra: true }],
 		[
 			'negative step indexes',
 			{ type: 'glimpse:step', runId: 'r', index: -1, ok: true, error: null },

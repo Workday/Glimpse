@@ -192,11 +192,13 @@ export function createApp(options: AppOptions): App {
 		layoutNav(initial, initial.drawer, initial.stage, initial.stage === 'diff'),
 	)
 	const store = createStore(initial, storage)
+	let exitPreview: (iframe: HTMLIFrameElement) => void = noop
 	const previewOrigin = page.dev ? page.previewOrigin : undefined
 	const bridge: Bridge = createBridge(window, {
 		...(previewOrigin ? { previewOrigin } : {}),
 		...options.bridgeOptions,
 		onReadyChange: () => syncAgentTools(),
+		onExitPreview: iframe => exitPreview(iframe),
 	})
 	const listeners = new Map<ShellEvent, Set<() => void>>()
 	const cleanups: (() => void)[] = []
@@ -1110,6 +1112,28 @@ export function createApp(options: AppOptions): App {
 		restoreDocs,
 		cleanups,
 	)
+	exitPreview = iframe => {
+		if (stage.hasAttribute('inert') || !iframe.isConnected) return
+		if (document.querySelector('ui-dialog[open], ui-dialog-content:not([hidden])') !== null) return
+		window.focus()
+		const state = store.get()
+		if (state.focus) {
+			focus.focusBar()
+			return
+		}
+		if (state.stage === 'diff') {
+			const target =
+				visibleControl(diffView, '.diff-header button:not([hidden]):not([disabled])') ?? diffView
+			target.focus({ preventScroll: true })
+			return
+		}
+		const specimenEl = iframe.closest<HTMLElement>('.specimen')
+		const target =
+			(specimenEl
+				? visibleControl(specimenEl, '.specimen-focus:not([hidden]):not([disabled])')
+				: null) ?? stage
+		target.focus({ preventScroll: true })
+	}
 	Reflect.deleteProperty(window, '__glimpseClearBoot')
 	delete html.dataset['glimpseNav']
 	delete html.dataset['glimpseDrawer']
@@ -1351,6 +1375,13 @@ function replayEarlyBridgeMessages(bridge: Bridge): void {
 			bridge.ingest(entry[0], entry[1], entry[2])
 		}
 	}
+}
+
+function visibleControl(root: ParentNode, selector: string): HTMLElement | null {
+	for (const candidate of root.querySelectorAll<HTMLElement>(selector)) {
+		if (!candidate.closest('[hidden]')) return candidate
+	}
+	return null
 }
 
 function hashTarget(): string {

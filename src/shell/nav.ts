@@ -241,6 +241,9 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 				),
 			)
 		}
+		if ([...ctx.specimens.values()].some(s => s.iframe !== null)) {
+			overlay.append(h('div', null, keyHint('alt+escape'), 'Exit preview'))
+		}
 	}
 	function pinnedItems(): TreeItem[] {
 		const saved = store.get().navPins

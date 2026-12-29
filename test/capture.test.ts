@@ -1053,6 +1053,44 @@ export default function Styled() {
 				label: 'Press me 1',
 			})
 
+			// Alt+Escape exits a focused preview iframe in real Chromium and restores host keyboard navigation
+			await evalAsync(`(() => {
+				const btn = document.getElementById('${BUTTON}').querySelector('iframe').contentDocument.querySelector('button')
+				btn.focus()
+				return document.activeElement?.tagName
+			})()`)
+			await cdp.send(
+				'Input.dispatchKeyEvent',
+				{
+					type: 'rawKeyDown',
+					key: 'Escape',
+					code: 'Escape',
+					windowsVirtualKeyCode: 27,
+					modifiers: 1,
+				},
+				{ sessionId: sid },
+			)
+			await cdp.send(
+				'Input.dispatchKeyEvent',
+				{
+					type: 'keyUp',
+					key: 'Escape',
+					code: 'Escape',
+					windowsVirtualKeyCode: 27,
+					modifiers: 1,
+				},
+				{ sessionId: sid },
+			)
+			const exitedToSpecimenFocus = await evalAsync(`(async () => {
+				const expected = document.querySelector('#${BUTTON} .specimen-focus')
+				for (let i = 0; i < 40; i++) {
+					if (document.activeElement === expected) return true
+					await new Promise(resolve => setTimeout(resolve, 25))
+				}
+				return document.activeElement?.className ?? null
+			})()`)
+			expect(exitedToSpecimenFocus).toBe(true)
+
 			// Static $glimpse omits disk-persistence methods
 			const apiShape = await evalAsync(`({
 			hasEdit: typeof window.$glimpse.edit === 'function',
