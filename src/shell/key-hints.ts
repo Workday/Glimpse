@@ -170,7 +170,7 @@ export function bindNavigationKeys(actions: {
 	singleKeys(): boolean
 	escape(): boolean
 	focus(): void
-	reveal(): void
+	reveal(): boolean
 	toggle(): void
 	pin(): void
 	slot(number: string): void
@@ -208,6 +208,10 @@ export function bindNavigationKeys(actions: {
 				if (code === 'KeyP') {
 					event.preventDefault()
 					actions.pin()
+					return
+				}
+				if (code === 'Period' || key === '.') {
+					if (actions.reveal()) event.preventDefault()
 					return
 				}
 				return

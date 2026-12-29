@@ -192,11 +192,13 @@ export function createApp(options: AppOptions): App {
 		layoutNav(initial, initial.drawer, initial.stage, initial.stage === 'diff'),
 	)
 	const store = createStore(initial, storage)
+	let exitPreview: (iframe: HTMLIFrameElement) => boolean = returnFalse
 	const previewOrigin = page.dev ? page.previewOrigin : undefined
 	const bridge: Bridge = createBridge(window, {
 		...(previewOrigin ? { previewOrigin } : {}),
 		...options.bridgeOptions,
 		onReadyChange: () => syncAgentTools(),
+		onExitPreview: iframe => exitPreview(iframe),
 	})
 	const listeners = new Map<ShellEvent, Set<() => void>>()
 	const cleanups: (() => void)[] = []
@@ -1110,6 +1112,36 @@ export function createApp(options: AppOptions): App {
 		restoreDocs,
 		cleanups,
 	)
+	exitPreview = iframe => {
+		if (stage.hasAttribute('inert') || !iframe.isConnected) return false
+		if (document.querySelector('ui-dialog[open], ui-dialog-content:not([hidden])') !== null)
+			return false
+		window.focus()
+		const state = store.get()
+		if (state.focus) {
+			focus.focusBar()
+			if (document.activeElement === iframe) stage.focus({ preventScroll: true })
+			return true
+		}
+		if (state.stage === 'diff') {
+			const target =
+				visibleControl(diffView, '.diff-header button:not([hidden]):not([disabled])') ?? diffView
+			target.focus({ preventScroll: true })
+			if (document.activeElement !== target) stage.focus({ preventScroll: true })
+			else if (target !== diffView) target.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+			return true
+		}
+		const specimenEl = iframe.closest<HTMLElement>('.specimen')
+		const fallback =
+			(specimenEl
+				? visibleControl(specimenEl, '.specimen-focus:not([hidden]):not([disabled])')
+				: null) ?? stage
+		if (nav.revealCurrent(fallback) && document.activeElement !== iframe) return true
+		fallback.focus({ preventScroll: true })
+		if (document.activeElement !== fallback) stage.focus({ preventScroll: true })
+		else if (fallback !== stage) fallback.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+		return true
+	}
 	Reflect.deleteProperty(window, '__glimpseClearBoot')
 	delete html.dataset['glimpseNav']
 	delete html.dataset['glimpseDrawer']
@@ -1118,6 +1150,24 @@ export function createApp(options: AppOptions): App {
 	html.style.removeProperty('--glimpse-preview-width')
 	html.style.removeProperty('--glimpse-dock-label')
 	cleanups.push(bindKeyHints(app))
+	const onIframeExitKey = (event: KeyboardEvent) => {
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.repeat ||
+			!event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.shiftKey ||
+			(event.code !== 'Period' && event.key !== '.')
+		) {
+			return
+		}
+		if (document.activeElement instanceof HTMLIFrameElement && exitPreview(document.activeElement))
+			event.preventDefault()
+	}
+	window.addEventListener('keydown', onIframeExitKey, { capture: true })
+	cleanups.push(() => window.removeEventListener('keydown', onIframeExitKey, { capture: true }))
 	const onEscape = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat)
 			return
@@ -1353,6 +1403,13 @@ function replayEarlyBridgeMessages(bridge: Bridge): void {
 	}
 }
 
+function visibleControl(root: ParentNode, selector: string): HTMLElement | null {
+	for (const candidate of root.querySelectorAll<HTMLElement>(selector)) {
+		if (!candidate.closest('[hidden]')) return candidate
+	}
+	return null
+}
+
 function hashTarget(): string {
 	try {
 		return decodeURIComponent(location.hash.slice(1))
@@ -1390,5 +1447,6 @@ function restoreScroll(stage: HTMLElement, hash: string, preHydrationScrollTop: 
 }
 
 const noop = (): void => {}
+const returnFalse = (): boolean => false
 const noopSyncToc = (_preferredId?: string): void => {}
 const noStepSection = (): boolean => false

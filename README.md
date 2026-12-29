@@ -153,7 +153,7 @@ category. If nothing matches, choose one of the suggestions below **Did you mean
 | `PgUp` / `PgDn`    | Move between top-level groups.                                               |
 | `Esc`              | Clear the filter, step out, fold everything, close the panel, then leave.    |
 | `*`                | Unfold every group at the same level.                                        |
-| `.`                | Show the current doc in the tree.                                            |
+| `.` or Alt+`.`     | Show the current doc in the tree (also exits a focused preview iframe).      |
 | `[` / `]`          | Open the previous or next doc in the whole catalog. Alt+`[` / `]` also work. |
 | `\` or Cmd/Ctrl+B  | Collapse or expand the sidebar.                                              |
 | Alt+`↑` / `↓`      | Move between sections on the page.                                           |

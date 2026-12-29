@@ -80,7 +80,7 @@ export function environmentPanel(ctx: Ctx): HTMLElement {
 		['\\ or ' + formatShortcut('mod+b'), 'Navigation'],
 		['/ or ' + formatShortcut('mod+/'), 'Filter docs'],
 		['← / →', 'Fold / unfold group in navigation'],
-		['.', 'Reveal current doc in navigation'],
+		[`. or ${formatShortcut('alt+.')}`, 'Reveal current doc / exit preview'],
 		['PgUp / PgDn', 'Previous / next group in navigation'],
 		['*', 'Unfold sibling groups in navigation'],
 		[`[ ] or ${formatShortcut('alt+[')} / ${formatShortcut('alt+]')}`, 'Previous / next doc'],

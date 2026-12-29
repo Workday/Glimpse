@@ -543,5 +543,11 @@ export function createFocus(
 		}),
 	)
 	sync()
-	return { enter, restore, leave, cancelTransition }
+	return {
+		enter,
+		restore,
+		leave,
+		cancelTransition,
+		focusBar: () => pager.jump.focus({ preventScroll: true }),
+	}
 }

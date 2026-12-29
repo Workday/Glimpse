@@ -84,6 +84,7 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 	const overlay = h('div', { class: 'nav-hints', 'aria-hidden': 'true' })
 	const open = new Set([PINNED_PATH, ...navAncestors(currentNode).map(node => node.path)])
 	let anchor: HTMLElement | null = null
+	let returnFocus: HTMLElement | null = null
 	let filtering = false
 	let usingKeyboard = false
 	let messageTimer: ReturnType<typeof setTimeout> | undefined
@@ -95,7 +96,11 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		leave() {
 			if (anchor) close(true)
 			else if (options.isOverlay() && store.get().nav) return false
-			else options.focusStage()
+			else if (returnFocus?.isConnected) {
+				const target = returnFocus
+				returnFocus = null
+				target.focus()
+			} else options.focusStage()
 			return true
 		},
 	})
@@ -238,6 +243,19 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 					null,
 					keyHint('alt+p'),
 					store.get().focus ? 'Pin / unpin specimen' : 'Pin / unpin doc',
+				),
+			)
+		}
+		const hasPreview = [...ctx.specimens.values()].some(s => s.iframe !== null)
+		if (store.get().focus) {
+			if (hasPreview) overlay.append(h('div', null, keyHint('alt+.'), 'Exit preview'))
+		} else {
+			overlay.append(
+				h(
+					'div',
+					null,
+					keyHint('alt+.'),
+					hasPreview ? 'Reveal in navigation / exit preview' : 'Reveal current doc',
 				),
 			)
 		}
@@ -614,7 +632,11 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		if (options.isOverlay() && store.get().drawer) ctx.closeDrawer()
 		if (store.get().nav || anchor) return
 		anchor =
-			trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : expand)
+			trigger ??
+			(document.activeElement instanceof HTMLElement &&
+			!(document.activeElement instanceof HTMLIFrameElement)
+				? document.activeElement
+				: expand)
 		panel.setAttribute('data-popover', '')
 		collapse.title = 'Close navigator'
 		collapse.setAttribute('aria-label', collapse.title)
@@ -655,7 +677,10 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 	const { signal } = events
 	const outside = (event: Event) => {
 		if (!(event.target instanceof Node)) return
-		if (!el.contains(event.target)) close()
+		if (!el.contains(event.target)) {
+			returnFocus = null
+			close()
+		}
 	}
 	document.addEventListener('pointerdown', outside, { signal })
 	document.addEventListener('click', outside, { signal, capture: true })
@@ -687,6 +712,12 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		else if (!!state.focus !== !!previous.focus) renderHints()
 	})
 	const position = tree.order.findIndex(node => node === currentNode)
+	const revealCurrent = (trigger?: HTMLElement): boolean => {
+		if (store.get().focus || !currentNode) return false
+		returnFocus = store.get().nav ? (trigger ?? null) : null
+		revealPath(currentNode.path, trigger)
+		return true
+	}
 	const unbind = bindNavigationKeys({
 		singleKeys,
 		escape() {
@@ -697,9 +728,7 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		focus: () => {
 			if (!store.get().focus) focusFilter()
 		},
-		reveal: () => {
-			if (!store.get().focus && currentNode) revealPath(currentNode.path)
-		},
+		reveal: () => revealCurrent(),
 		toggle: () => {
 			if (!store.get().focus) toggleNav()
 		},
@@ -761,6 +790,7 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 			clearTimeout(messageTimer)
 		},
 		close,
+		revealCurrent,
 		focusFilter: () => focusFilter(),
 		restoreFilterFocus(selection?: readonly [number, number] | null) {
 			if (!store.get().nav) return

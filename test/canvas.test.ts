@@ -1868,6 +1868,153 @@ describe('ephemeral variant hot-swap', () => {
 			await c.dispose()
 		}
 	})
+
+	it('posts glimpse:exit-preview on unhandled Alt+. when embedded and cleans up on dispose', async () => {
+		const host = new HostRecorder()
+		const { root, canvas: c } = start(host)
+		try {
+			await c.mount(ID)
+			const input = document.createElement('input')
+			root.append(input)
+			input.focus()
+
+			// Bare Period, Alt+Escape, AltGr (Ctrl+Alt+.), extra modifiers, repeat, and composing do not exit preview
+			for (const init of [
+				{ key: '.', code: 'Period' },
+				{ key: 'Escape', code: 'Escape', altKey: true },
+				{ key: '.', code: 'Period', altKey: true, shiftKey: true },
+				{ key: '.', code: 'Period', altKey: true, ctrlKey: true },
+				{ key: '.', code: 'Period', altKey: true, metaKey: true },
+				{ key: '.', code: 'Period', altKey: true, repeat: true },
+				{ key: '.', code: 'Period', altKey: true, isComposing: true },
+			]) {
+				const ev = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+				input.dispatchEvent(ev)
+				expect(ev.defaultPrevented).toBe(false)
+			}
+			expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toEqual([])
+
+			// Components calling stopPropagation() on keydown cannot trap Alt+. (captured on window)
+			input.addEventListener('keydown', e => e.stopPropagation(), { once: true })
+			const stopped = new KeyboardEvent('keydown', {
+				key: '.',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			})
+			input.dispatchEvent(stopped)
+			expect(stopped.defaultPrevented).toBe(true)
+			expect(
+				host.received.map(r => r.message).filter(m => m.type === 'glimpse:exit-preview'),
+			).toEqual([{ type: 'glimpse:exit-preview' }])
+
+			// Already-prevented events are ignored
+			const prevented = new KeyboardEvent('keydown', {
+				key: '.',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			})
+			prevented.preventDefault()
+			input.dispatchEvent(prevented)
+			expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toHaveLength(1)
+
+			// Unhandled Alt+. (including macOS Option+. producing "≥") posts glimpse:exit-preview even from an editable control
+			const exit = new KeyboardEvent('keydown', {
+				key: '≥',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			})
+			input.dispatchEvent(exit)
+			expect(exit.defaultPrevented).toBe(true)
+			expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toHaveLength(2)
+
+			// Replayed interaction steps pressing Alt+. do not trigger a host preview exit
+			const done = host.next('glimpse:run-complete')
+			host.send({
+				type: 'glimpse:run-steps',
+				runId: 'alt-dot-step',
+				steps: [{ press: 'Alt+.' }],
+			})
+			await done
+			expect(
+				host.received.map(r => r.message).filter(m => m.type === 'glimpse:exit-preview'),
+			).toHaveLength(2)
+		} finally {
+			await c.dispose()
+		}
+
+		// Listener is removed after dispose
+		const afterDispose = new KeyboardEvent('keydown', {
+			key: '.',
+			code: 'Period',
+			altKey: true,
+			bubbles: true,
+			cancelable: true,
+		})
+		window.dispatchEvent(afterDispose)
+		expect(afterDispose.defaultPrevented).toBe(false)
+		expect(host.received.filter(r => r.message.type === 'glimpse:exit-preview')).toHaveLength(2)
+	})
+
+	it('does not intercept Alt+. in standalone mode and posts over MessagePort in sandbox mode', async () => {
+		const standaloneRoot = document.createElement('div')
+		document.body.append(standaloneRoot)
+		onTestFinished(() => standaloneRoot.remove())
+		const standalone = createCanvas({
+			routes,
+			root: standaloneRoot,
+			window,
+		})
+		try {
+			const ev = new KeyboardEvent('keydown', {
+				key: '.',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			})
+			window.dispatchEvent(ev)
+			expect(ev.defaultPrevented).toBe(false)
+		} finally {
+			await standalone.dispose()
+		}
+
+		const channel = new MessageChannel()
+		const received: (CanvasMessage | null)[] = []
+		channel.port1.addEventListener('message', event => {
+			received.push(decodeCanvasMessage(event.data))
+		})
+		channel.port1.start()
+		onTestFinished(() => channel.port1.close())
+		const portRoot = document.createElement('div')
+		document.body.append(portRoot)
+		onTestFinished(() => portRoot.remove())
+		const sandboxed = createCanvas({
+			routes,
+			root: portRoot,
+			window,
+			port: channel.port2,
+		})
+		try {
+			const ev = new KeyboardEvent('keydown', {
+				key: '≥',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			})
+			window.dispatchEvent(ev)
+			expect(ev.defaultPrevented).toBe(true)
+			await vi.waitFor(() => expect(received).toContainEqual({ type: 'glimpse:exit-preview' }))
+		} finally {
+			await sandboxed.dispose()
+		}
+	})
 })
 
 function expectElementInspectionMessage(msg: CanvasMessage) {

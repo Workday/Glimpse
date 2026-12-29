@@ -193,6 +193,7 @@ export type CanvasMessage =
 			code?: CanvasErrorCode
 	  }
 	| { type: 'glimpse:height'; height: number }
+	| { type: 'glimpse:exit-preview' }
 	| { type: 'glimpse:simulated-link'; name: string; href: string }
 	| { type: 'glimpse:step'; runId: string; index: number; ok: boolean; error: string | null }
 	| {
@@ -1045,6 +1046,9 @@ export function decodeCanvasMessage(data: unknown): CanvasMessage | null {
 				height <= MAX_HEIGHT
 				? { type: 'glimpse:height', height }
 				: null
+		}
+		case 'glimpse:exit-preview': {
+			return hasExactKeys(data, ['type']) ? { type: 'glimpse:exit-preview' } : null
 		}
 		case 'glimpse:step': {
 			if (!hasExactKeys(data, ['type', 'runId', 'index', 'ok', 'error'])) return null

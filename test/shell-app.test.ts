@@ -7937,6 +7937,125 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		expect(cleaned.searchParams.get('entry')).toBeNull()
 		expect(cleaned.searchParams.get('keep')).toBe('1')
 	})
+
+	it('exits a focused preview iframe on glimpse:exit-preview across docs, focus, and live diff modes and reveals nav on host Alt+.', async () => {
+		const { ctx } = await open('docs/docs-button.html')
+		const iframe = frame()
+		const win = spyFrame()
+		respondLikeCanvas(win)
+		loaded(win)
+
+		// Discoverability in aria-description, Alt overlay, and Environment -> Shortcuts
+		expect(iframe.getAttribute('aria-description')).toBe('Press Alt+. to exit preview')
+		expect(element('.nav-hints').textContent).toContain('Reveal in navigation / exit preview')
+		ctx.openDrawer('environment')
+		const shortcutsText = element('[data-shortcuts-expander] .shortcuts').textContent
+		expect(shortcutsText).toContain('Reveal current doc / exit preview')
+		expect(shortcutsText).toContain(formatShortcut('alt+.'))
+		ctx.closeDrawer()
+
+		// Host Alt+. works even with single-key navigation disabled
+		ctx.store.set({ singleKeys: false })
+		const specimenFocus = must(document.querySelector<HTMLElement>(`#${ID} .specimen-focus`))
+		specimenFocus.focus()
+		specimenFocus.dispatchEvent(
+			new KeyboardEvent('keydown', {
+				key: '≥',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			}),
+		)
+		expect(document.activeElement).toBe(element('.nav-scroll [aria-current="page"]'))
+		ctx.store.set({ singleKeys: true })
+
+		// Unfocused iframe cannot steal focus
+		const navFilter = must(
+			document.querySelector<HTMLInputElement>('input[aria-label="Filter docs"]'),
+		)
+		navFilter.focus()
+		expect(document.activeElement).toBe(navFilter)
+		fromCanvas(win, { type: 'glimpse:exit-preview' })
+		expect(document.activeElement).toBe(navFilter)
+
+		// Focused iframe in docs mode (nav open) jumps straight to the current doc in navigation and Esc returns to the originating specimen
+		const focusSpy = vi.spyOn(window, 'focus').mockImplementation(() => {})
+		onTestFinished(() => focusSpy.mockRestore())
+		iframe.focus()
+		expect(document.activeElement).toBe(iframe)
+		fromCanvas(win, { type: 'glimpse:exit-preview' })
+		expect(focusSpy).toHaveBeenCalled()
+		const openNavRow = element('.nav-scroll [aria-current="page"]')
+		expect(document.activeElement).toBe(openNavRow)
+		sendKey('Escape', openNavRow)
+		expect(document.activeElement).toBe(specimenFocus)
+
+		// Host capture fallback also exits when Alt+. lands directly on a focused iframe element
+		iframe.focus()
+		const hostExitEvent = new KeyboardEvent('keydown', {
+			key: '.',
+			code: 'Period',
+			altKey: true,
+			bubbles: true,
+			cancelable: true,
+		})
+		iframe.dispatchEvent(hostExitEvent)
+		expect(hostExitEvent.defaultPrevented).toBe(true)
+		expect(document.activeElement).toBe(element('.nav-scroll [aria-current="page"]'))
+
+		// Focused iframe in docs mode (nav collapsed) opens nav popover and Esc returns to specimen Focus button (not back to iframe)
+		ctx.store.set({ nav: false })
+		iframe.focus()
+		expect(document.activeElement).toBe(iframe)
+		fromCanvas(win, { type: 'glimpse:exit-preview' })
+		expect(element('.nav-panel').hasAttribute('data-popover')).toBe(true)
+		const popoverNavRow = element('.nav-scroll [aria-current="page"]')
+		expect(document.activeElement).toBe(popoverNavRow)
+		sendKey('Escape', popoverNavRow)
+		expect(element('.nav-panel').hasAttribute('data-popover')).toBe(false)
+		expect(document.activeElement).toBe(specimenFocus)
+
+		// Focused iframe in Focus mode returns focus to .focus-jump and updates Alt overlay
+		ctx.enterFocus(ID)
+		expect(element('.nav-hints').textContent).toContain('Exit preview')
+		iframe.focus()
+		expect(document.activeElement).toBe(iframe)
+		fromCanvas(win, { type: 'glimpse:exit-preview' })
+		expect(document.activeElement).toBe(element('.focus-bar .focus-jump'))
+
+		// Exit focus mode back to docs, then verify diff stage target and open-dialog/inert guards
+		element('.focus-docs').click()
+		ctx.store.set({ stage: 'diff' })
+		const diffFrame = document.createElement('iframe')
+		const diffWin = fakeWindow(diffFrame)
+		element('.diff-view').append(diffFrame)
+		onTestFinished(() => diffFrame.remove())
+		ctx.bridge.attach(diffFrame, ID)
+		diffFrame.focus()
+		expect(document.activeElement).toBe(diffFrame)
+		fromCanvas(diffWin, { type: 'glimpse:exit-preview' })
+		const diffView = element('.diff-view')
+		expect(diffView.contains(document.activeElement)).toBe(true)
+		expect(document.activeElement).not.toBe(diffFrame)
+
+		// Open modal dialog and inert stage both block preview exit from hijacking focus
+		const dialog = must(document.querySelector<HTMLElement>('ui-dialog.palette'))
+		dialog.setAttribute('open', '')
+		onTestFinished(() => dialog.removeAttribute('open'))
+		diffFrame.focus()
+		fromCanvas(diffWin, { type: 'glimpse:exit-preview' })
+		expect(document.activeElement).toBe(diffFrame)
+		dialog.removeAttribute('open')
+
+		const stage = element('.stage')
+		stage.setAttribute('inert', '')
+		onTestFinished(() => stage.removeAttribute('inert'))
+		diffFrame.focus()
+		fromCanvas(diffWin, { type: 'glimpse:exit-preview' })
+		expect(document.activeElement).toBe(diffFrame)
+		stage.removeAttribute('inert')
+	})
 })
 
 function runShellBootScript(
