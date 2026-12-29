@@ -1131,13 +1131,14 @@ export function createApp(options: AppOptions): App {
 			return
 		}
 		const specimenEl = iframe.closest<HTMLElement>('.specimen')
-		const target =
+		const fallback =
 			(specimenEl
 				? visibleControl(specimenEl, '.specimen-focus:not([hidden]):not([disabled])')
 				: null) ?? stage
-		target.focus({ preventScroll: true })
-		if (document.activeElement !== target) stage.focus({ preventScroll: true })
-		else if (target !== stage) target.scrollIntoView({ block: 'nearest', behavior: 'instant' })
+		if (nav.revealCurrent(fallback) && document.activeElement !== iframe) return
+		fallback.focus({ preventScroll: true })
+		if (document.activeElement !== fallback) stage.focus({ preventScroll: true })
+		else if (fallback !== stage) fallback.scrollIntoView({ block: 'nearest', behavior: 'instant' })
 	}
 	Reflect.deleteProperty(window, '__glimpseClearBoot')
 	delete html.dataset['glimpseNav']
@@ -1147,16 +1148,29 @@ export function createApp(options: AppOptions): App {
 	html.style.removeProperty('--glimpse-preview-width')
 	html.style.removeProperty('--glimpse-dock-label')
 	cleanups.push(bindKeyHints(app))
+	const onIframeExitKey = (event: KeyboardEvent) => {
+		if (
+			event.defaultPrevented ||
+			event.isComposing ||
+			event.repeat ||
+			!event.altKey ||
+			event.ctrlKey ||
+			event.metaKey ||
+			event.shiftKey ||
+			(event.code !== 'Period' && event.key !== '.')
+		) {
+			return
+		}
+		if (document.activeElement instanceof HTMLIFrameElement) {
+			event.preventDefault()
+			exitPreview(document.activeElement)
+		}
+	}
+	window.addEventListener('keydown', onIframeExitKey, { capture: true })
+	cleanups.push(() => window.removeEventListener('keydown', onIframeExitKey, { capture: true }))
 	const onEscape = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat)
 			return
-		if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-			if (document.activeElement instanceof HTMLIFrameElement) {
-				event.preventDefault()
-				exitPreview(document.activeElement)
-			}
-			return
-		}
 		if (store.get().focus || !isNarrow()) return
 		if (event.target instanceof Element && event.target.closest('ui-dialog-content')) return
 		dismiss()

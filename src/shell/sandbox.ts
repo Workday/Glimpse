@@ -275,7 +275,7 @@ export function createSandboxFrame(options: {
 	const iframe = h('iframe', {
 		class: options.className,
 		title: options.title,
-		'aria-description': 'Press Alt+Escape to exit preview',
+		'aria-description': 'Press Alt+. to exit preview',
 		sandbox: 'allow-scripts',
 		referrerpolicy: 'no-referrer',
 	})

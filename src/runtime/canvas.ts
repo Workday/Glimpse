@@ -804,7 +804,7 @@ export function createCanvas(options: CanvasOptions): Canvas {
 			event.ctrlKey ||
 			event.metaKey ||
 			event.shiftKey ||
-			event.key !== 'Escape'
+			(event.code !== 'Period' && event.key !== '.')
 		) {
 			return
 		}

@@ -241,8 +241,18 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 				),
 			)
 		}
-		if ([...ctx.specimens.values()].some(s => s.iframe !== null)) {
-			overlay.append(h('div', null, keyHint('alt+escape'), 'Exit preview'))
+		const hasPreview = [...ctx.specimens.values()].some(s => s.iframe !== null)
+		if (store.get().focus) {
+			if (hasPreview) overlay.append(h('div', null, keyHint('alt+.'), 'Exit preview'))
+		} else {
+			overlay.append(
+				h(
+					'div',
+					null,
+					keyHint('alt+.'),
+					hasPreview ? 'Reveal in navigation / exit preview' : 'Reveal current doc',
+				),
+			)
 		}
 	}
 	function pinnedItems(): TreeItem[] {
@@ -617,7 +627,11 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		if (options.isOverlay() && store.get().drawer) ctx.closeDrawer()
 		if (store.get().nav || anchor) return
 		anchor =
-			trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : expand)
+			trigger ??
+			(document.activeElement instanceof HTMLElement &&
+			!(document.activeElement instanceof HTMLIFrameElement)
+				? document.activeElement
+				: expand)
 		panel.setAttribute('data-popover', '')
 		collapse.title = 'Close navigator'
 		collapse.setAttribute('aria-label', collapse.title)
@@ -690,6 +704,11 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		else if (!!state.focus !== !!previous.focus) renderHints()
 	})
 	const position = tree.order.findIndex(node => node === currentNode)
+	const revealCurrent = (trigger?: HTMLElement): boolean => {
+		if (store.get().focus || !currentNode) return false
+		revealPath(currentNode.path, trigger)
+		return true
+	}
 	const unbind = bindNavigationKeys({
 		singleKeys,
 		escape() {
@@ -700,9 +719,7 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 		focus: () => {
 			if (!store.get().focus) focusFilter()
 		},
-		reveal: () => {
-			if (!store.get().focus && currentNode) revealPath(currentNode.path)
-		},
+		reveal: () => revealCurrent(),
 		toggle: () => {
 			if (!store.get().focus) toggleNav()
 		},
@@ -764,6 +781,7 @@ export function createNav(ctx: Ctx, options: NavOptions) {
 			clearTimeout(messageTimer)
 		},
 		close,
+		revealCurrent,
 		focusFilter: () => focusFilter(),
 		restoreFilterFocus(selection?: readonly [number, number] | null) {
 			if (!store.get().nav) return

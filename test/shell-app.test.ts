@@ -7938,7 +7938,7 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		expect(cleaned.searchParams.get('keep')).toBe('1')
 	})
 
-	it('exits a focused preview iframe on glimpse:exit-preview across docs, focus, and live diff modes and ignores unfocused frames', async () => {
+	it('exits a focused preview iframe on glimpse:exit-preview across docs, focus, and live diff modes and reveals nav on host Alt+.', async () => {
 		const { ctx } = await open('docs/docs-button.html')
 		const iframe = frame()
 		const win = spyFrame()
@@ -7946,13 +7946,29 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		loaded(win)
 
 		// Discoverability in aria-description, Alt overlay, and Environment -> Shortcuts
-		expect(iframe.getAttribute('aria-description')).toBe('Press Alt+Escape to exit preview')
-		expect(element('.nav-hints').textContent).toContain('Exit preview')
+		expect(iframe.getAttribute('aria-description')).toBe('Press Alt+. to exit preview')
+		expect(element('.nav-hints').textContent).toContain('Reveal in navigation / exit preview')
 		ctx.openDrawer('environment')
 		const shortcutsText = element('[data-shortcuts-expander] .shortcuts').textContent
-		expect(shortcutsText).toContain('Exit preview')
-		expect(shortcutsText).toContain(formatShortcut('alt+escape'))
+		expect(shortcutsText).toContain('Reveal current doc / exit preview')
+		expect(shortcutsText).toContain(formatShortcut('alt+.'))
 		ctx.closeDrawer()
+
+		// Host Alt+. works even with single-key navigation disabled
+		ctx.store.set({ singleKeys: false })
+		const specimenFocus = must(document.querySelector<HTMLElement>(`#${ID} .specimen-focus`))
+		specimenFocus.focus()
+		specimenFocus.dispatchEvent(
+			new KeyboardEvent('keydown', {
+				key: '≥',
+				code: 'Period',
+				altKey: true,
+				bubbles: true,
+				cancelable: true,
+			}),
+		)
+		expect(document.activeElement).toBe(element('.nav-scroll [aria-current="page"]'))
+		ctx.store.set({ singleKeys: true })
 
 		// Unfocused iframe cannot steal focus
 		const navFilter = must(
@@ -7963,28 +7979,36 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		fromCanvas(win, { type: 'glimpse:exit-preview' })
 		expect(document.activeElement).toBe(navFilter)
 
-		// Focused iframe in docs mode returns focus to specimen Focus button and re-enables shell shortcuts
+		// Focused iframe in docs mode (nav open) jumps straight to the current doc in navigation
 		const focusSpy = vi.spyOn(window, 'focus').mockImplementation(() => {})
 		onTestFinished(() => focusSpy.mockRestore())
 		iframe.focus()
 		expect(document.activeElement).toBe(iframe)
 		fromCanvas(win, { type: 'glimpse:exit-preview' })
-		const specimenFocus = must(document.querySelector<HTMLElement>(`#${ID} .specimen-focus`))
 		expect(focusSpy).toHaveBeenCalled()
+		expect(document.activeElement).toBe(element('.nav-scroll [aria-current="page"]'))
+
+		// Focused iframe in docs mode (nav collapsed) opens nav popover and Esc returns to specimen Focus button (not back to iframe)
+		ctx.store.set({ nav: false })
+		iframe.focus()
+		expect(document.activeElement).toBe(iframe)
+		fromCanvas(win, { type: 'glimpse:exit-preview' })
+		expect(element('.nav-panel').hasAttribute('data-popover')).toBe(true)
+		const popoverNavRow = element('.nav-scroll [aria-current="page"]')
+		expect(document.activeElement).toBe(popoverNavRow)
+		sendKey('Escape', popoverNavRow)
+		expect(element('.nav-panel').hasAttribute('data-popover')).toBe(false)
 		expect(document.activeElement).toBe(specimenFocus)
 
-		// Single-key nav shortcut works immediately after exiting the iframe
-		sendKey('/', specimenFocus)
-		expect(document.activeElement).toBe(navFilter)
-
-		// Focused iframe in Focus mode returns focus to .focus-jump (since .specimen-focus is hidden)
+		// Focused iframe in Focus mode returns focus to .focus-jump and updates Alt overlay
 		ctx.enterFocus(ID)
+		expect(element('.nav-hints').textContent).toContain('Exit preview')
 		iframe.focus()
 		expect(document.activeElement).toBe(iframe)
 		fromCanvas(win, { type: 'glimpse:exit-preview' })
 		expect(document.activeElement).toBe(element('.focus-bar .focus-jump'))
 
-		// Exit focus mode back to docs, then verify diff stage target and open-dialog guard
+		// Exit focus mode back to docs, then verify diff stage target and open-dialog/inert guards
 		element('.focus-docs').click()
 		ctx.store.set({ stage: 'diff' })
 		const diffFrame = document.createElement('iframe')

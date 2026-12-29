@@ -294,7 +294,7 @@ export function createSpecimen(
 		const frame = h('iframe', {
 			class: 'specimen-frame',
 			title: `${example.title} preview`,
-			'aria-description': 'Press Alt+Escape to exit preview',
+			'aria-description': 'Press Alt+. to exit preview',
 			loading: eager ? 'eager' : 'lazy',
 			src,
 		})
@@ -441,7 +441,7 @@ export function createSpecimen(
 		iframe = ssrFrame
 		iframe.removeAttribute('data-glimpse-ssr-frame')
 		if (!iframe.hasAttribute('aria-description'))
-			iframe.setAttribute('aria-description', 'Press Alt+Escape to exit preview')
+			iframe.setAttribute('aria-description', 'Press Alt+. to exit preview')
 		iframe.style.colorScheme = store.get().env.theme
 		if (example.height) iframe.style.height = example.height
 		else iframe.setAttribute('data-fit', '')

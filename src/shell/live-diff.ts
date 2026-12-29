@@ -620,7 +620,7 @@ export function createLiveDiffStageController(host: DevDiffViewHost): LiveDiffSt
 			const frame = h('iframe', {
 				class: 'diff-live-frame',
 				title: `${specimen.example.title} — ${label}`,
-				'aria-description': 'Press Alt+Escape to exit preview',
+				'aria-description': 'Press Alt+. to exit preview',
 				src,
 			})
 			frame.style.colorScheme = theme

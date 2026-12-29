@@ -1053,15 +1053,15 @@ export default function Styled() {
 				label: 'Press me 1',
 			})
 
-			// Alt+Escape exits a focused preview iframe in real Chromium and scrolls the host target into view
+			// Alt+. exits a focused preview iframe in real Chromium straight to the current doc in navigation
 			await evalAsync(`(() => {
 				const btn = document.getElementById('${BUTTON}').querySelector('iframe').contentDocument.querySelector('button')
 				btn.focus()
 				return document.activeElement?.tagName
 			})()`)
-			await sendAltEscape(cdp, sid)
-			const exitedToSpecimenFocus = await evalAsync(`(async () => {
-				const expected = document.querySelector('#${BUTTON} .specimen-focus')
+			await sendAltPeriod(cdp, sid)
+			const exitedToNav = await evalAsync(`(async () => {
+				const expected = document.querySelector('.nav-scroll [aria-current="page"]')
 				for (let i = 0; i < 40; i++) {
 					if (document.activeElement === expected) {
 						const rect = expected.getBoundingClientRect()
@@ -1071,7 +1071,7 @@ export default function Styled() {
 				}
 				return { focused: false, active: document.activeElement?.className ?? null }
 			})()`)
-			expect(exitedToSpecimenFocus).toEqual({ focused: true, inViewport: true })
+			expect(exitedToNav).toEqual({ focused: true, inViewport: true })
 
 			// Static $glimpse omits disk-persistence methods
 			const apiShape = await evalAsync(`({
@@ -1191,19 +1191,23 @@ export default function Basic({ label = 'Sandbox Edited' }: { label?: string }) 
 			expect(a11yReport).toMatchObject({ available: true, error: null })
 			expect(readNumberField(a11yReport, 'passes')).toBeGreaterThan(0)
 
-			// Alt+Escape exits an opaque sandboxed iframe (sandbox="allow-scripts", MessagePort bridge)
+			// Alt+. exits an opaque sandboxed iframe (sandbox="allow-scripts", MessagePort bridge) straight to nav
 			const sandboxTargets = await listSrcdocTargets(cdp)
 			expect(sandboxTargets).toHaveLength(1)
+			await evalAsync(`document.querySelector('[data-example="${BUTTON}"] iframe')?.focus()`)
 			await focusAndExitSrcdocTarget(cdp, requireTargetId(sandboxTargets[0]))
 			const exitedSandbox = await evalAsync(`(async () => {
-				const expected = document.querySelector('#${BUTTON} .specimen-focus')
+				const expected = document.querySelector('.nav-scroll [aria-current="page"]')
 				for (let i = 0; i < 40; i++) {
-					if (document.activeElement === expected) return true
+					if (document.activeElement === expected) {
+						const rect = expected.getBoundingClientRect()
+						return { focused: true, inViewport: rect.top >= 0 && rect.bottom <= window.innerHeight }
+					}
 					await new Promise(resolve => setTimeout(resolve, 25))
 				}
-				return document.activeElement?.className ?? null
+				return { focused: false, active: document.activeElement?.className ?? null }
 			})()`)
-			expect(exitedSandbox).toBe(true)
+			expect(exitedSandbox).toEqual({ focused: true, inViewport: true })
 
 			// Diff -> Live edits UI works with Split/Swipe/Overlay, Copy prompt, Reset, and ZERO Save/Accept buttons
 			const diffCheck = await evalAsync(`(async () => {
@@ -1269,7 +1273,7 @@ export default function Basic({ label = 'Sandbox Edited' }: { label?: string }) 
 				modeItems: ['Split', 'Swipe', 'Overlay'],
 			})
 
-			// Alt+Escape exits a Live Diff opaque sandbox iframe back to the diff header
+			// Alt+. exits a Live Diff opaque sandbox iframe back to the diff header
 			await cdp.send(
 				'Emulation.setDeviceMetricsOverride',
 				{ width: 1280, height: 800, deviceScaleFactor: 1, mobile: false },
@@ -1948,14 +1952,14 @@ function requireTargetId(value: string | undefined): string {
 	return value
 }
 
-async function sendAltEscape(cdp: CdpClient, targetSessionId: string): Promise<void> {
+async function sendAltPeriod(cdp: CdpClient, targetSessionId: string): Promise<void> {
 	await cdp.send(
 		'Input.dispatchKeyEvent',
 		{
 			type: 'rawKeyDown',
-			key: 'Escape',
-			code: 'Escape',
-			windowsVirtualKeyCode: 27,
+			key: '.',
+			code: 'Period',
+			windowsVirtualKeyCode: 190,
 			modifiers: 1,
 		},
 		{ sessionId: targetSessionId },
@@ -1964,9 +1968,9 @@ async function sendAltEscape(cdp: CdpClient, targetSessionId: string): Promise<v
 		'Input.dispatchKeyEvent',
 		{
 			type: 'keyUp',
-			key: 'Escape',
-			code: 'Escape',
-			windowsVirtualKeyCode: 27,
+			key: '.',
+			code: 'Period',
+			windowsVirtualKeyCode: 190,
 			modifiers: 1,
 		},
 		{ sessionId: targetSessionId },
@@ -2013,7 +2017,7 @@ async function focusAndExitSrcdocTarget(cdp: CdpClient, iframeTargetId: string):
 				throw new Error('Timed out waiting for button inside sandbox iframe')
 			})()`,
 		)
-		await sendAltEscape(cdp, fSid)
+		await sendAltPeriod(cdp, fSid)
 	} finally {
 		await cdp.send('Target.detachFromTarget', { sessionId: fSid })
 	}
