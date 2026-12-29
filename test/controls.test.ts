@@ -309,4 +309,70 @@ title: Basic
 		expect(md).toContain('Button text shown to the user.')
 		expect(md).toContain('Visual size preset.')
 	})
+
+	it('falls back to defaults for unresolved imported/external types, handles cross-file intersections, and resolves dotted extensionless imports', async () => {
+		const root = await createProject({
+			'src/deep.ts': "export type DeepTone = 'a' | 'b'\n",
+			'src/Button.types.ts': `
+				import type { DeepTone } from './deep.js'
+				export type Size = 'sm' | 'md' | 'lg'
+				export interface ButtonProps {
+					/** Visual size preset. */
+					size?: Size
+					/** Second-hop imported tone. */
+					tone?: DeepTone
+					/** Visible content. */
+					children?: ReactNode
+					onClick?: () => void
+				}
+			`,
+			'docs/examples/Basic.tsx': `
+				import type { ButtonProps } from '../../src/Button.types'
+				type Size = 'xs' | 'xl'
+				export default function Basic({
+					size = 'md',
+					tone = 'a',
+					children = 'Save',
+					onClick,
+				}: ButtonProps & { size?: 'sm' | 'md' }) {
+					return null
+				}
+			`,
+			'docs/Button.glimpse.md': `---
+title: Button
+---
+
+# Button
+
+\`\`\`glimpse
+src: ./examples/Basic
+title: Basic
+\`\`\`
+`,
+		})
+
+		const config = await loadConfig({ root })
+		const project = await loadProject(config)
+		expect(project.examples[0]?.variants[0]?.controls).toEqual([
+			{
+				name: 'size',
+				type: 'select',
+				options: ['md', 'sm'],
+				default: 'md',
+				description: 'Visual size preset.',
+			},
+			{
+				name: 'tone',
+				type: 'string',
+				default: 'a',
+				description: 'Second-hop imported tone.',
+			},
+			{
+				name: 'children',
+				type: 'string',
+				default: 'Save',
+				description: 'Visible content.',
+			},
+		])
+	})
 })

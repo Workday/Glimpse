@@ -56,8 +56,9 @@ describe('action.yml composite GitHub Action', () => {
 			expect(runScriptOf(step)).not.toMatch(/\$\{\{\s*inputs\./)
 		}
 
-		// Verify SARIF upload step uses github/codeql-action/upload-sarif@v3.
-		const sarifStep = stepList.find(s => s['uses'] === 'github/codeql-action/upload-sarif@v3')
+		// Verify SARIF upload step uses github/codeql-action/upload-sarif@v4.
+		const sarifStep = stepList.find(s => s['uses'] === 'github/codeql-action/upload-sarif@v4')
 		expect(sarifStep).toBeDefined()
+		expect(inputs['category']).toBeDefined()
 	})
 })

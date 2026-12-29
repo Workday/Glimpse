@@ -450,25 +450,30 @@ export async function buildWithProject(
 	void relatedPromise.catch(() => {})
 
 	const records = new Map(reused)
-	while (stale.size > 0) {
-		const batch = [...units.values()].filter(u => stale.has(u.key))
-		const { outputs, consumed, guarded } = await bundleUnits(batch, config, dev, cache.filesDir)
-		const after = new FileHasher(config.root)
-		const freshEntries = await Promise.all(
-			batch.map(async unit => {
-				const out = outputs.get(unit.key)
-				if (!out) throw new GlimpseError(`No bundle output for ${unit.key}`)
-				return [
-					unit.key,
-					await createRecord(unit, out, config.root, after, consumed, guarded),
-				] as const
-			}),
-		)
-		const fresh = new Map<string, UnitRecord>(freshEntries)
-		throwIfAborted(signal)
-		if (pullSharing(new Set([...fresh.values()].flatMap(sharedModuleKeys)))) continue
-		for (const [key, record] of fresh) records.set(key, record)
-		break
+	try {
+		while (stale.size > 0) {
+			const batch = [...units.values()].filter(u => stale.has(u.key))
+			const { outputs, consumed, guarded } = await bundleUnits(batch, config, dev, cache.filesDir)
+			const after = new FileHasher(config.root)
+			const freshEntries = await Promise.all(
+				batch.map(async unit => {
+					const out = outputs.get(unit.key)
+					if (!out) throw new GlimpseError(`No bundle output for ${unit.key}`)
+					return [
+						unit.key,
+						await createRecord(unit, out, config.root, after, consumed, guarded),
+					] as const
+				}),
+			)
+			const fresh = new Map<string, UnitRecord>(freshEntries)
+			throwIfAborted(signal)
+			if (pullSharing(new Set([...fresh.values()].flatMap(sharedModuleKeys)))) continue
+			for (const [key, record] of fresh) records.set(key, record)
+			break
+		}
+	} catch (error) {
+		await Promise.allSettled([a11yPromise, shellPromise, relatedPromise])
+		throw error
 	}
 
 	const runtime = records.get(RUNTIME_UNIT)

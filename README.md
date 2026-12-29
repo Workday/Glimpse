@@ -359,7 +359,7 @@ steps:
     with:
       node-version: 24
   - run: npm ci
-  - uses: Workday/Glimpse@v1
+  - uses: Workday/Glimpse@main # or pin to a release tag once published (e.g. @v1.1.0)
     with:
       audit: 'true'
       fail-on: serious
@@ -369,13 +369,14 @@ steps:
 ```
 
 See [`action.yml`](./action.yml) for all inputs (`working-directory`, `config`, `out-dir`,
-`base-path`, `baseline`, `baseline-audit`, `chrome`, `concurrency`, `threshold`, `step-summary`).
+`base-path`, `baseline`, `baseline-audit`, `chrome`, `concurrency`, `threshold`, `category`,
+`step-summary`).
 
 ## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Benchmarks & comparison
 
 Measured on a 60-component TypeScript fixture (60 `.glimpse.md` docs, 60 React `.tsx` examples
 importing shared prop types + 20 Web Component `.wc.ts` variants = 80 live variants) on Apple M1
-Pro, Node v24.11.1 (median across runs; reproduce with `npm run build && node scripts/bench.mjs`):
+Pro, Node v24.11.1 (representative run; reproduce with `npm run build && node scripts/bench.mjs`):
 
 | Metric                                | Glimpse (`@workday/glimpse`) |
 | ------------------------------------- | ---------------------------- |

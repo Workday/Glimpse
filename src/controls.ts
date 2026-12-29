@@ -45,6 +45,16 @@ interface AstNode {
 const MAX_TYPE_DEPTH = 8
 const MAX_RESOLVED_IMPORTS = 16
 const RESOLVE_EXTENSIONS = ['.tsx', '.ts', '.mts', '.d.ts', '.jsx', '.js', '.mjs'] as const
+const KNOWN_SOURCE_EXTENSIONS = new Set([
+	'.ts',
+	'.tsx',
+	'.mts',
+	'.cts',
+	'.js',
+	'.jsx',
+	'.mjs',
+	'.cjs',
+])
 const INDEX_FILES = ['index.tsx', 'index.ts', 'index.d.ts', 'index.jsx', 'index.js'] as const
 
 function isAstNode(value: unknown): value is AstNode {
@@ -93,8 +103,11 @@ function candidatePaths(basePath: string): string[] {
 		const stem = basePath.slice(0, -ext.length)
 		return [`${stem}.tsx`, basePath]
 	}
-	if (ext !== '') return [basePath]
+	if (KNOWN_SOURCE_EXTENSIONS.has(ext) || basePath.toLowerCase().endsWith('.d.ts')) {
+		return [basePath]
+	}
 	return [
+		...(ext !== '' ? [basePath] : []),
 		...RESOLVE_EXTENSIONS.map(suffix => `${basePath}${suffix}`),
 		...INDEX_FILES.map(indexFile => path.join(basePath, indexFile)),
 	]
@@ -374,9 +387,13 @@ function findComponent(body: AstNode[], scope: Scope) {
 	return undefined
 }
 
-interface MemberInfo {
+interface ScopedType {
 	type: AstNode
 	scope: Scope
+}
+
+interface MemberInfo {
+	parts: ScopedType[]
 	description?: string
 }
 
@@ -389,8 +406,8 @@ function functionControls(fn: AstNode, props: AstNode | undefined, scope: Scope)
 	if (param.type === 'Identifier' && annotation) {
 		const controls: Control[] = []
 		for (const [name, member] of typeMembers(annotation, scope, 0)) {
-			const kind = classify(member.type, member.scope, 0)
-			if (isPropName(name) && kind && kind !== 'skip') {
+			const kind = classifyParts(member.parts, 0)
+			if (isPropName(name) && kind && kind !== 'skip' && kind !== 'unresolved') {
 				controls.push({
 					name,
 					...kind,
@@ -420,9 +437,9 @@ function objectPatternControls(
 		const member = members.get(name)
 		const castType =
 			defaultExpr?.type === 'TSAsExpression' ? child(defaultExpr, 'typeAnnotation') : undefined
-		const declared = member ? classify(member.type, member.scope, 0) : classify(castType, scope, 0)
+		const declared = member ? classifyParts(member.parts, 0) : classify(castType, scope, 0)
 		if (declared === 'skip') continue
-		const kind = declared ?? inferKind(defaultValue)
+		const kind = declared && declared !== 'unresolved' ? declared : inferKind(defaultValue)
 		if (!kind) continue
 		controls.push({
 			name,
@@ -448,8 +465,7 @@ function typeMembers(
 			if (m.type === 'TSPropertySignature' && name && t) {
 				const description = extractJsDocBefore(listScope.source, m.start)
 				members.set(name, {
-					type: t,
-					scope: listScope,
+					parts: [{ type: t, scope: listScope }],
 					...(description ? { description } : {}),
 				})
 			}
@@ -467,8 +483,7 @@ function typeMembers(
 				} else {
 					const description = value.description ?? previous.description
 					members.set(key, {
-						type: { type: 'TSIntersectionType', types: [previous.type, value.type] },
-						scope: value.scope,
+						parts: [...previous.parts, ...value.parts],
 						...(description ? { description } : {}),
 					})
 				}
@@ -480,7 +495,8 @@ function typeMembers(
 		if (!resolved && (name === 'Pick' || name === 'Omit')) {
 			const [base, keys] = children(child(type, 'typeArguments'), 'params')
 			const selected = classify(keys, scope, depth + 1)
-			if (!selected || selected === 'skip' || !selected.options) return members
+			if (!selected || selected === 'skip' || selected === 'unresolved' || !selected.options)
+				return members
 			for (const [key, value] of typeMembers(base, scope, depth + 1)) {
 				if (selected.options.includes(key) === (name === 'Pick')) members.set(key, value)
 			}
@@ -513,12 +529,49 @@ function typeMembers(
 }
 
 type Kind = Pick<Control, 'type' | 'options'>
+type Classification = Kind | 'skip' | 'unresolved' | undefined
 
-function classify(
-	type: AstNode | undefined,
-	scope: Scope,
-	depth: number,
-): Kind | 'skip' | undefined {
+function intersectKinds(kinds: readonly Kind[]): Kind | 'skip' | undefined {
+	let result: Kind | undefined
+	for (const kind of kinds) {
+		if (!result) {
+			result = kind
+			continue
+		}
+		const options: ControlValue[] | undefined = result.options ?? kind.options
+		if (!options) {
+			if (kind.type !== result.type) return 'skip'
+			continue
+		}
+		const other: Kind = result.options ? kind : result
+		const common = options.filter(
+			value => other.options?.includes(value) ?? typeof value === other.type,
+		)
+		if (!common.length) return 'skip'
+		if (other.options)
+			common.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'))
+		result = { type: 'select', options: common }
+	}
+	return result
+}
+
+function classifyParts(parts: readonly ScopedType[], depth: number): Classification {
+	const resolved: Kind[] = []
+	let sawUnresolved = false
+	for (const part of parts) {
+		const kind = classify(part.type, part.scope, depth)
+		if (kind === 'skip') return 'skip'
+		if (kind === 'unresolved') {
+			sawUnresolved = true
+			continue
+		}
+		if (kind) resolved.push(kind)
+	}
+	if (resolved.length === 0) return sawUnresolved ? 'unresolved' : undefined
+	return intersectKinds(resolved)
+}
+
+function classify(type: AstNode | undefined, scope: Scope, depth: number): Classification {
 	if (!type) return undefined
 	if (depth > MAX_TYPE_DEPTH) return 'skip'
 	switch (type.type) {
@@ -536,43 +589,44 @@ function classify(
 			return classify(child(type, 'typeAnnotation'), scope, depth + 1)
 		case 'TSTypeReference': {
 			const resolved = scope.type(nameOf(child(type, 'typeName')) ?? '')
-			return resolved?.decl.type === 'TSTypeAliasDeclaration'
+			if (!resolved) return 'unresolved'
+			return resolved.decl.type === 'TSTypeAliasDeclaration'
 				? classify(child(resolved.decl, 'typeAnnotation'), resolved.scope, depth + 1)
 				: 'skip'
 		}
 		case 'TSIntersectionType': {
-			let result: Kind | undefined
+			const kinds: Kind[] = []
+			let sawUnresolved = false
 			for (const part of children(type, 'types')) {
 				const kind = classify(part, scope, depth + 1)
 				if (!kind || kind === 'skip') return 'skip'
-				if (!result) {
-					result = kind
+				if (kind === 'unresolved') {
+					sawUnresolved = true
 					continue
 				}
-				const options: ControlValue[] | undefined = result.options ?? kind.options
-				if (!options) {
-					if (kind.type !== result.type) return 'skip'
-					continue
-				}
-				const other: Kind = result.options ? kind : result
-				const common = options.filter(
-					value => other.options?.includes(value) ?? typeof value === other.type,
-				)
-				if (!common.length) return 'skip'
-				if (other.options)
-					common.sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b), 'en'))
-				result = { type: 'select', options: common }
+				kinds.push(kind)
 			}
-			return result
+			if (kinds.length === 0) return sawUnresolved ? 'unresolved' : 'skip'
+			return intersectKinds(kinds)
 		}
 		case 'TSUnionType': {
 			const parts = children(type, 'types').filter(
 				t => t.type !== 'TSUndefinedKeyword' && t.type !== 'TSNullKeyword',
 			)
-			const resolved = parts
-				.map(t => classify(t, scope, depth + 1))
-				.filter((k): k is Kind => k !== undefined && k !== 'skip')
-			if (resolved.length === 0 || resolved.length !== parts.length) return 'skip'
+			if (parts.length === 0) return 'skip'
+			const resolved: Kind[] = []
+			let sawUnresolved = false
+			for (const part of parts) {
+				const kind = classify(part, scope, depth + 1)
+				if (kind === 'unresolved') {
+					sawUnresolved = true
+					continue
+				}
+				if (!kind || kind === 'skip') return 'skip'
+				resolved.push(kind)
+			}
+			if (sawUnresolved) return 'unresolved'
+			if (resolved.length === 0) return 'skip'
 			if (resolved.length === 1) return resolved[0]
 			if (resolved.every(k => k.type === 'select')) {
 				const options = [...new Set(resolved.flatMap(k => k.options ?? []))]
