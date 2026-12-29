@@ -1208,9 +1208,10 @@ async function screenshot(
 	const image = Buffer.from(data, 'base64')
 	if (!isWebp(image)) throw new GlimpseError('Chrome did not return a WebP screenshot')
 	const { baseline, store } = options
-	if (baseline && previous && sha256(image) !== previous.hash) {
+	if (baseline && previous) {
 		const before = await readVerifiedImage(baseline.dir, previous.path, previous.hash)
 		if (!before) throw new GlimpseError(`Missing or corrupt baseline image: ${previous.path}`)
+		if (sha256(image) === previous.hash) return { hash: previous.hash, path: previous.path }
 		const changed = await page.evaluate(
 			async (
 				a: string,
@@ -1230,7 +1231,7 @@ async function screenshot(
 		)
 		if (changed !== 0 && changed !== 1)
 			throw new GlimpseError('Chrome did not compare the screenshots')
-		if (changed === 0) return storeImage(store, before, signal)
+		if (changed === 0) return { hash: previous.hash, path: previous.path }
 	}
 	return storeImage(store, image, signal)
 }

@@ -17,7 +17,7 @@ import { DIFF_FILE, decodeDiffReport } from '../src/diff-report.js'
 import { decodeSnapshot, diff, snapshot } from '../src/snapshot.js'
 import { requestPathname, serveStatic } from '../src/static.js'
 import { BUTTON_PROJECT, REACT_BUTTON } from './fixtures.js'
-import { createProject, writeProject } from './helpers.js'
+import { createProject, listStoredImages, referencedImages, writeProject } from './helpers.js'
 
 const chrome = await findChrome(undefined)
 if (chrome === null && process.env['GLIMPSE_REQUIRE_BROWSER'] === '1') {
@@ -260,6 +260,7 @@ describe.skipIf(chrome === null)('snapshot and diff in headless Chrome', () => {
 				skipped: 4,
 				counts: { changed: 0, added: 0, removed: 0, unchanged: 8 },
 			})
+			expect(await listStoredImages(config.outDir)).toEqual([])
 
 			await writeProject(root, {
 				'docs/examples/Basic.tsx': REACT_BUTTON.replace("label = 'Press me'", "label = 'Push me'"),
@@ -272,6 +273,7 @@ describe.skipIf(chrome === null)('snapshot and diff in headless Chrome', () => {
 			})
 			const report = must(decodeDiffReport(JSON.parse(await readFile(changed.file, 'utf8'))))
 			expect(report).toEqual(changed.report)
+			expect(await listStoredImages(config.outDir)).toEqual(referencedImages(report))
 			const entry = entryAt(report.entries, BUTTON, 'react')
 			const visual = must(entry.visual)
 			const behavior = must(entry.behavior)
@@ -319,8 +321,10 @@ describe.skipIf(chrome === null)('snapshot and diff in headless Chrome', () => {
 			await snapshot(config, options)
 			await writeProject(root, { 'docs/examples/Basic.tsx': pressedSource('#fefefe') })
 			expect((await diff(config, options)).counts.changed).toBe(0)
+			expect(await listStoredImages(config.outDir)).toEqual([])
 			await writeProject(root, { 'docs/examples/Basic.tsx': pressedSource('#ff0000') })
 			const result = await diff(config, options)
+			expect(await listStoredImages(config.outDir)).toEqual(referencedImages(result.report))
 			const entry = entryAt(result.report.entries, BUTTON, 'react')
 			expect(entry.status).toBe('changed')
 			expect(entry.behavior?.before).toBe(entry.behavior?.after)

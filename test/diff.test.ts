@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { describe, it, expect, vi, onTestFinished } from 'vitest'
@@ -20,7 +20,7 @@ import {
 	snapshot,
 } from '../src/snapshot.js'
 import { BUTTON_DOC } from './fixtures.js'
-import { createProject, writeProject } from './helpers.js'
+import { createProject, listStoredImages, referencedImages, writeProject } from './helpers.js'
 
 const { send, close } = vi.hoisted(() => ({
 	send: vi.fn<(method: string, params: Record<string, unknown>) => Promise<unknown>>(),
@@ -45,7 +45,7 @@ vi.mock('../src/cdp.js', () => ({
 
 const gray = (value: number) => new Uint8ClampedArray([value, value, value, 255])
 
-function browser(shade: number, ok = true) {
+function browser(shade: number, ok = true, axLabel?: string) {
 	const shots: number[] = []
 	const comparisons: number[] = []
 	const ready = {
@@ -66,6 +66,24 @@ function browser(shade: number, ok = true) {
 			inspection: { focus: null, nodes: [], truncated: false },
 		},
 	]
+	const axNodes = axLabel
+		? [
+				{
+					nodeId: 'root',
+					ignored: false,
+					role: { value: 'RootWebArea' },
+					name: { value: '' },
+					childIds: ['btn'],
+				},
+				{
+					nodeId: 'btn',
+					ignored: false,
+					role: { value: 'button' },
+					name: { value: axLabel },
+					childIds: [],
+				},
+			]
+		: []
 	close.mockClear()
 	send.mockImplementation(async (method: string, params: Record<string, unknown>) => {
 		switch (method) {
@@ -80,7 +98,7 @@ function browser(shade: number, ok = true) {
 			case 'Page.getFrameTree':
 				return { frameTree: { childFrames: [{ frame: { id: 'frame' } }] } }
 			case 'Accessibility.getFullAXTree':
-				return { nodes: [] }
+				return { nodes: axNodes }
 			case 'Page.captureScreenshot': {
 				const color = shots.length % 2 === 0 || !ok ? 42 : shade
 				shots.push(color)
@@ -331,5 +349,82 @@ describe('capture through CDP', () => {
 				behavior: null,
 			}),
 		).toBe('Pressed')
+	})
+
+	it('only writes images referenced by glimpse-diff.json during diff', async () => {
+		const config = await project()
+		browser(255, true, 'Press me')
+		const base = await snapshot(config, { concurrency: 1 })
+		expect(await listStoredImages(path.dirname(base.file))).toHaveLength(2)
+
+		// Invalidate manifestHash without changing visuals or behavior.
+		await writeProject(config.root, {
+			'docs/examples/Basic.tsx':
+				(await readFile(path.join(config.root, 'docs/examples/Basic.tsx'), 'utf8')) + '\n// edit\n',
+		})
+
+		// 1. Byte-identical recaptures write zero images into outDir/img/.
+		browser(255, true, 'Press me')
+		const identical = await diff(config, { concurrency: 1 })
+		expect(identical).toMatchObject({
+			captured: 4,
+			skipped: 0,
+			counts: { changed: 0, added: 0, removed: 0, unchanged: 4 },
+		})
+		expect(referencedImages(identical.report)).toEqual([])
+		expect(await listStoredImages(config.outDir)).toEqual([])
+
+		// 2. Perceptually identical recaptures (changed === 0) also write zero images into outDir/img/.
+		browser(254, true, 'Press me')
+		const perceptual = await diff(config, { concurrency: 1, threshold: 0.1 })
+		expect(perceptual).toMatchObject({
+			captured: 4,
+			skipped: 0,
+			counts: { changed: 0, added: 0, removed: 0, unchanged: 4 },
+		})
+		expect(referencedImages(perceptual.report)).toEqual([])
+		expect(await listStoredImages(config.outDir)).toEqual([])
+
+		// 3. Visual change on a state writes only the referenced before/after images (including unchanged initial view).
+		browser(0, true, 'Press me')
+		const visualDiff = await diff(config, { concurrency: 1 })
+		expect(visualDiff.counts).toEqual({ changed: 4, added: 0, removed: 0, unchanged: 0 })
+		const visualRefs = referencedImages(visualDiff.report)
+		expect(visualRefs).toHaveLength(3)
+		expect(await listStoredImages(config.outDir)).toEqual(visualRefs)
+
+		// 4. Behavior-only change with unchanged visuals (both byte-identical and perceptual) populates outDir/img/ via baseline copy and supports acceptBaseline.
+		browser(254, true, 'Renamed button')
+		const behaviorDiff = await diff(config, { concurrency: 1, threshold: 0.1 })
+		expect(behaviorDiff.counts).toEqual({ changed: 4, added: 0, removed: 0, unchanged: 0 })
+		const behaviorEntry = must(behaviorDiff.report.entries[0])
+		expect(behaviorEntry.visual?.before).toBe(behaviorEntry.visual?.after)
+		expect(behaviorEntry.states?.[0]?.visual.before).toBe(behaviorEntry.states?.[0]?.visual.after)
+		expect(behaviorEntry.behavior?.before).not.toBe(behaviorEntry.behavior?.after)
+		const behaviorRefs = referencedImages(behaviorDiff.report)
+		expect(behaviorRefs).toHaveLength(2)
+		expect(await listStoredImages(config.outDir)).toEqual(behaviorRefs)
+		await acceptBaseline(config, { id: diffEntryId(behaviorEntry), diffDir: config.outDir })
+
+		// 5. Failed state with unchanged initial view writes only the referenced images.
+		await writeProject(config.root, {
+			'docs/examples/Basic.tsx':
+				(await readFile(path.join(config.root, 'docs/examples/Basic.tsx'), 'utf8')) +
+				'\n// edit 2\n',
+		})
+		browser(0, false, 'Press me')
+		const failedDiff = await diff(config, { concurrency: 1 })
+		expect(failedDiff.counts).toEqual({ changed: 4, added: 0, removed: 0, unchanged: 0 })
+		const failedRefs = referencedImages(failedDiff.report)
+		expect(failedRefs).toHaveLength(2)
+		expect(await listStoredImages(config.outDir)).toEqual(failedRefs)
+
+		// 6. Missing/corrupt baseline image fails fast even when recaptured bytes match previous.hash.
+		const initialRel = must(base.snapshot.entries[0]).visual.path
+		await rm(path.join(path.dirname(base.file), initialRel))
+		browser(255, true, 'Press me')
+		await expect(diff(config, { concurrency: 1 })).rejects.toThrow(
+			/Missing or corrupt baseline image/,
+		)
 	})
 })
