@@ -243,7 +243,12 @@ export function controlsPanel(ctx: Ctx): HTMLElement {
 						{ class: 'signature-row' },
 						h(
 							'span',
-							{ class: 'signature-name mono', title: `${c.name}: ${typeLabel(c)}` },
+							{
+								class: 'signature-name mono',
+								title: c.description
+									? `${c.name}: ${typeLabel(c)} — ${c.description}`
+									: `${c.name}: ${typeLabel(c)}`,
+							},
 							h('span', { class: 'sig-prop' }, c.name),
 							h('span', { class: 'sig-eq', 'aria-hidden': 'true' }, '='),
 						),

@@ -12,7 +12,7 @@ import {
 } from 'rolldown'
 import { parseAst } from 'rolldown/parseAst'
 import type { ResolvedConfig } from './config.js'
-import { type Control, extractControls } from './controls.js'
+import { type Control, createProjectTypeResolver, extractControls } from './controls.js'
 import { GlimpseError } from './errors.js'
 import {
 	type GuardedRead,
@@ -1327,7 +1327,11 @@ export async function compileEphemeralVariant(
 			code: entry.code,
 			css: combinedCss === '' ? null : combinedCss,
 			assets,
-			controls: boundControls(extractControls(input.source, input.file)),
+			controls: boundControls(
+				extractControls(input.source, input.file, {
+					resolveImport: createProjectTypeResolver(config.root),
+				}),
+			),
 			externals: [...usedExternals].toSorted(),
 		}
 	} finally {
