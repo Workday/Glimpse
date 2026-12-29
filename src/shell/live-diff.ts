@@ -241,6 +241,7 @@ export function createLiveDiffPanel(
 											{
 												type: 'button',
 												class: 'diff-item',
+												'data-diff-key': specimen.example.id,
 												'aria-current': target === specimen ? 'true' : null,
 												onclick: () => ctx.setActive(specimen.example.id),
 											},

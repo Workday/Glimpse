@@ -346,7 +346,7 @@ interface FakeCanvas {
 	emptyOnReset: boolean
 }
 
-function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
+function respondLikeCanvas(win: ReturnType<typeof fakeWindow>, exampleId = ID): FakeCanvas {
 	let defaults: PropsPayload = { label: 'Press me', size: 'md', disabled: false }
 	const canvas: FakeCanvas = {
 		framework: 'react',
@@ -366,7 +366,7 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 		const requestId = m && 'requestId' in m ? (m.requestId ?? null) : null
 		const state = (type: 'glimpse:ready' | 'glimpse:state') => ({
 			type,
-			id: ID,
+			id: exampleId,
 			framework: canvas.framework,
 			props: { ...canvas.props },
 			requestId,
@@ -618,10 +618,10 @@ function pauseRunCanvas(win: ReturnType<typeof fakeWindow>) {
 	return { events, pendingRuns }
 }
 
-const loaded = (win: unknown, framework = 'react', agent = false) =>
+const loaded = (win: unknown, framework = 'react', agent = false, id = ID) =>
 	fromCanvas(win, {
 		type: 'glimpse:ready',
-		id: ID,
+		id,
 		framework,
 		props: { label: 'Press me', size: 'md', disabled: false },
 		requestId: null,
@@ -632,6 +632,10 @@ function fromCanvas(source: unknown, message: unknown, origin = window.location.
 	const event = new MessageEvent('message', { data: message, origin })
 	Object.defineProperty(event, 'source', { value: source })
 	window.dispatchEvent(event)
+}
+
+function drawerTabButton(tab: string): HTMLButtonElement {
+	return must(document.querySelector<HTMLButtonElement>(`ui-tabs-tab[value="${tab}"] button`))
 }
 
 function specimenWorkbenchButton(id: string): HTMLButtonElement {
@@ -888,6 +892,170 @@ describe('workbench shell', () => {
 		expect(ctx.store.get().drawer).toBe('interactions')
 		dockWorkbench.click()
 		expect(ctx.store.get().drawer).toBeNull()
+	})
+
+	it('moves focus into the workbench on desktop opens and restores focus to the opener on close', async () => {
+		const { ctx } = await open('docs/docs-button.html')
+		const first = specimenWorkbenchButton(ID)
+		const second = specimenWorkbenchButton(FLUID)
+		const closeBtn = must(
+			document.querySelector<HTMLButtonElement>('.drawer button[aria-label="Close workbench"]'),
+		)
+
+		// Opening from a specimen Workbench button moves focus to the active tab
+		first.click()
+		expect(ctx.store.get().drawer).toBe('interactions')
+		expect(document.activeElement).toBe(drawerTabButton('interactions'))
+
+		// Clicking another specimen's Workbench button while open refocuses the drawer and updates the opener
+		second.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+		second.click()
+		expect(ctx.active()?.example.id).toBe(FLUID)
+		expect(document.activeElement).toBe(drawerTabButton('interactions'))
+
+		// Closing from inside the drawer restores focus to the latest specimen opener
+		closeBtn.focus()
+		closeBtn.click()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(second)
+
+		// Opening from the dock Workbench button focuses the drawer and restores to the dock button on close
+		const dockWorkbench = must(document.querySelector<HTMLButtonElement>('.dock .dock-primary'))
+		dockWorkbench.click()
+		expect(document.activeElement).toBe(drawerTabButton('interactions'))
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(dockWorkbench)
+
+		// Mod+J from a non-button element in the doc moves focus into the drawer and restores back on Mod+J
+		const specimenLink = must(document.querySelector<HTMLAnchorElement>(`#${ID} .specimen-title a`))
+		specimenLink.focus()
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBe('interactions')
+		expect(document.activeElement).toBe(drawerTabButton('interactions'))
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(specimenLink)
+
+		// Closing with Mod+J after moving focus back to the document leaves document focus intact
+		first.click()
+		expect(document.activeElement).toBe(drawerTabButton('interactions'))
+		specimenLink.focus()
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(specimenLink)
+
+		// Command palette tab command moves focus to the chosen tab even when another tab already has focus
+		drawerTabButton('interactions').focus()
+		runCommand(ctx, 'tab:controls')
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+
+		// Arrowing in the tablist onto Diff keeps focus on the Diff tab rather than jumping into the panel
+		const a11yTab = drawerTabButton('a11y')
+		const diffTab = drawerTabButton('diff')
+		a11yTab.focus()
+		a11yTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+		expect(ctx.store.get().drawer).toBe('diff')
+		expect(document.activeElement).toBe(diffTab)
+
+		// If a CSS-hidden opener refuses focus on close, fall back to the dock Workbench button
+		ctx.exitDiff()
+		first.click()
+		expect(document.activeElement).toBe(drawerTabButton('interactions'))
+		const focusSpy = vi.spyOn(first, 'focus').mockImplementation(() => {})
+		try {
+			toggleWorkbench()
+			expect(ctx.store.get().drawer).toBeNull()
+			expect(document.activeElement).toBe(dockWorkbench)
+		} finally {
+			focusSpy.mockRestore()
+		}
+	})
+
+	it('preserves focus on live diff items when loadDiff resolves and rebuilds the panel', async () => {
+		const pendingDiff = Promise.withResolvers<unknown>()
+		const postJson = vi.fn<NonNullable<AppOptions['postJson']>>(makePlaygroundPostJson())
+		const { ctx } = await openDev('docs/docs-button.html', {
+			postJson,
+			fetchJson: makeDiffAndSourceFetch(pendingDiff.promise),
+		})
+		for (const id of [ID, FLUID]) {
+			const win = fakeWindow(must(ctx.specimens.get(id)?.iframe))
+			respondLikeCanvas(win, id)
+			loaded(win, 'react', false, id)
+		}
+		await ctx.editExample(ID, 'export default function Basic() { return <button>A</button> }')
+		await ctx.editExample(FLUID, 'export default function Fluid() { return <button>B</button> }')
+		ctx.setActive(ID)
+
+		runCommand(ctx, 'tab:diff')
+		const initialItem = must(
+			document.querySelector<HTMLButtonElement>(`.diff-item[data-diff-key="${ID}"]`),
+		)
+		expect(document.activeElement).toBe(initialItem)
+
+		pendingDiff.resolve(null)
+		await ctx.loadDiff()
+		const rebuiltItem = must(
+			document.querySelector<HTMLButtonElement>(`.diff-item[data-diff-key="${ID}"]`),
+		)
+		expect(document.activeElement).toBe(rebuiltItem)
+	})
+
+	it('rescues focus on narrow screens when openExample switches panels while focus is in another panel', async () => {
+		const media = mockNarrowMedia(true)
+		try {
+			const { ctx } = await open('docs/docs-button.html')
+			const win = spyFrame()
+			respondLikeCanvas(win)
+			loaded(win)
+			ctx.openDrawer('controls')
+			const controlInput = must(
+				document.querySelector<HTMLInputElement>('ui-tabs-panel[value="controls"] input'),
+			)
+			controlInput.focus()
+			expect(document.activeElement).toBe(controlInput)
+			await ctx.openExample(ID, undefined, 'Pressed')
+			expect(ctx.store.get().drawer).toBe('interactions')
+			expect(document.activeElement).toBe(drawerTabButton('interactions'))
+		} finally {
+			media.restore()
+		}
+	})
+
+	it('does not steal desktop focus on saved-drawer boot or programmatic openExample state runs', async () => {
+		const html = await readFile(path.join(site, 'docs/docs-button.html'), 'utf8')
+		const parsed = new DOMParser().parseFromString(html, 'text/html')
+		document.body.replaceChildren(
+			...[...parsed.body.childNodes].map(n => document.importNode(n, true)),
+		)
+		const page = must(
+			decodePage(JSON.parse(must(parsed.getElementById('glimpse-page')?.textContent))),
+		)
+		app = createApp({
+			page,
+			data,
+			storage: {
+				getItem: () => JSON.stringify({ drawer: 'controls' }),
+				setItem() {},
+			},
+			mount: must(document.getElementById('glimpse-app')),
+			fetchJson: readSiteSourceJson,
+		})
+		const drawerEl = must(document.querySelector<HTMLElement>('.drawer'))
+		expect(app.ctx.store.get().drawer).toBe('controls')
+		expect(drawerEl.contains(document.activeElement)).toBe(false)
+
+		app.ctx.closeDrawer()
+		const win = spyFrame()
+		respondLikeCanvas(win)
+		loaded(win)
+		const specimenLink = must(document.querySelector<HTMLAnchorElement>(`#${ID} .specimen-title a`))
+		specimenLink.focus()
+		await app.ctx.openExample(ID, undefined, 'Pressed')
+		expect(app.ctx.store.get().drawer).toBe('interactions')
+		expect(document.activeElement).toBe(specimenLink)
 	})
 
 	it('re-applies environment and control edits whenever a preview (re)mounts', async () => {
@@ -3238,6 +3406,7 @@ describe('Focus mode', () => {
 		expect(document.activeElement).toBe(next)
 
 		ctx.openDrawer('diff')
+		next.focus()
 		sendKey('[', next)
 		expect(ctx.store.get()).toMatchObject({ stage: 'docs', drawer: 'controls', active: ID })
 		expect(document.activeElement).toBe(next)
@@ -3255,6 +3424,109 @@ describe('Focus mode', () => {
 			expect(ctx.store.get()).toMatchObject({ stage: 'docs', drawer: 'controls', active: FLUID }),
 		)
 		expect(document.activeElement).toBe(element('.focus-jump'))
+	})
+	it('moves focus into the workbench when expanding in Focus mode and restores on collapse', async () => {
+		const { ctx } = await open('docs/docs-button.html')
+		// Open workbench in Docs first to confirm entering Focus clears the Docs opener
+		specimenWorkbenchButton(ID).click()
+		enter()
+		const jump = element('.focus-jump')
+		const collapse = element('.focus-collapse')
+		expect(document.activeElement).toBe(jump)
+
+		// Collapsing from inside the Focus panel falls back to .focus-collapse instead of a stale Docs opener
+		drawerTabButton('controls').focus()
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(collapse)
+
+		// Re-expanding from the focus bar via Mod+J focuses the workbench, and collapsing restores to jump
+		jump.focus()
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+
+		// Collapsing via Mod+J from inside the workbench restores focus back to the focus bar opener
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(jump)
+
+		// Expanding and collapsing via the collapse button returns focus to .focus-collapse
+		collapse.focus()
+		collapse.click()
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+		toggleWorkbench()
+		expect(ctx.store.get().drawer).toBeNull()
+		expect(document.activeElement).toBe(collapse)
+
+		// Clicking a tab while collapsed opens it without hijacking focus away from that tab
+		const codeTab = drawerTabButton('code')
+		codeTab.focus()
+		codeTab.click()
+		expect(ctx.store.get().drawer).toBe('code')
+		expect(document.activeElement).toBe(codeTab)
+
+		// Stepping specimens when the active tab disappears falls back without stealing focus from pager
+		const interactionsTab = drawerTabButton('interactions')
+		interactionsTab.focus()
+		interactionsTab.click()
+		expect(ctx.store.get().drawer).toBe('interactions')
+		const next = element('[aria-label="Next specimen"]')
+		next.focus()
+		next.click()
+		expect(ctx.store.get().active).toBe(FLUID)
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(next)
+
+		// Stepping via Alt+ArrowDown while focused on a removed tab rescues focus to the fallback tab
+		const prev = element('[aria-label="Previous specimen"]')
+		prev.click()
+		expect(ctx.store.get().active).toBe(ID)
+		const activeInteractionsTab = drawerTabButton('interactions')
+		activeInteractionsTab.focus()
+		activeInteractionsTab.click()
+		expect(document.activeElement).toBe(activeInteractionsTab)
+		activeInteractionsTab.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+		)
+		expect(ctx.store.get().active).toBe(FLUID)
+		expect(ctx.store.get().drawer).toBe('controls')
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
+	})
+
+	it('rescues Focus mode drawer focus when Alt+ArrowDown leaves Diff from a focused diff item', async () => {
+		const { ctx } = await open(
+			'docs/docs-button.html',
+			makeDiffAndSourceFetch({
+				schema: 1,
+				base: 'main',
+				head: 'feat',
+				entries: [
+					{
+						example: ID,
+						framework: 'react',
+						environment: 'light-ltr',
+						status: 'changed',
+						visual: null,
+						behavior: { before: 'button "A"', after: 'button "B"' },
+					},
+				],
+			}),
+		)
+		enter()
+		await ctx.loadDiff()
+		runCommand(ctx, 'tab:diff')
+		const diffItem = must(
+			document.querySelector<HTMLButtonElement>('.diff-item[aria-current="true"]'),
+		)
+		expect(document.activeElement).toBe(diffItem)
+
+		diffItem.dispatchEvent(
+			new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+		)
+		expect(ctx.store.get()).toMatchObject({ stage: 'docs', drawer: 'controls', active: FLUID })
+		expect(document.activeElement).toBe(drawerTabButton('controls'))
 	})
 	it('opens a shared specimen directly, pages with buttons and keys and searches specimens', async () => {
 		history.replaceState(

@@ -404,10 +404,11 @@ export function createSkillRail(
 
 	const openWebMcp = h(
 		'button',
-		{ type: 'button', class: 'agent-link', onclick: () => ctx.openDrawer('webmcp') },
+		{ type: 'button', class: 'agent-link' },
 		h('span', { class: 'status-dot', 'data-status': ctx.webmcp ? 'ok' : 'off' }),
 		h('span', null, ctx.webmcp ? 'WebMCP connected' : 'Open WebMCP tools'),
 	)
+	openWebMcp.addEventListener('click', () => ctx.openDrawer('webmcp', openWebMcp))
 
 	const metaRows: [string, Node | string][] = [['name', h('code', null, skill.name)]]
 	if (skill.license) metaRows.push(['license', skill.license])
