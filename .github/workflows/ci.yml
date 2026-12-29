@@ -71,7 +71,7 @@ jobs:
               format=true
             fi
             # Explicit allow-list of prose-only docs that do not affect build, tests, skills, or demo.
-            if ! [[ "$file" =~ ^(README\.md|ARCHITECTURE\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|SECURITY\.md|LICENSE|THIRD-PARTY-LICENSES|\.github/ISSUE_TEMPLATE/.*|\.github/PULL_REQUEST_TEMPLATE\.md)$ ]]; then
+            if ! [[ "$file" =~ ^(README\.md|ARCHITECTURE\.md|CHANGELOG\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|SECURITY\.md|LICENSE|THIRD-PARTY-LICENSES|\.github/ISSUE_TEMPLATE/.*|\.github/PULL_REQUEST_TEMPLATE\.md)$ ]]; then
               code=true
             fi
           done < <(git diff --name-only "$diff_range")

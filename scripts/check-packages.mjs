@@ -113,6 +113,7 @@ function exportTargets(value) {
 
 const DOC_FILES = [
 	'ARCHITECTURE.md',
+	'CHANGELOG.md',
 	'LICENSE',
 	'THIRD-PARTY-LICENSES',
 	'assets/banner.svg',
