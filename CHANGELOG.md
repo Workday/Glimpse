@@ -1,4 +1,4 @@
-# @workday/glimpse changelog (agent-only)
+# @workday/glimpse changelog
 
 `+` add; `~` change; `!` fix; `-` remove; `->` effect; `a|b` union; `k?` optional
 
