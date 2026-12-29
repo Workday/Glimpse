@@ -109,6 +109,10 @@ function decodeControlsList(raw: unknown): Control[] {
 		) {
 			control.options = opts
 		}
+		const desc = item['description']
+		if (typeof desc === 'string' && desc.trim() !== '') {
+			control.description = desc.trim()
+		}
 		out.push(control)
 	}
 	return out

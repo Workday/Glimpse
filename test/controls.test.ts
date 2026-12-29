@@ -1,9 +1,17 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { extractControls } from '../src/controls.js'
+import { loadConfig } from '../src/config.js'
+import { createProjectTypeResolver, extractControls } from '../src/controls.js'
+import { renderDocMarkdown } from '../src/llms.js'
+import { loadProject } from '../src/project.js'
 import { pickExport } from '../src/renderers/contract.js'
 import { createProject } from './helpers.js'
+
+function must<T>(value: T | undefined): T {
+	if (value === undefined) throw new Error('Expected defined value')
+	return value
+}
 
 async function importModule(file: string): Promise<Record<string, unknown>> {
 	const mod: unknown = await import(pathToFileURL(file).href)
@@ -189,6 +197,182 @@ describe('extractControls', () => {
 		].join('\n')
 		expect(extractControls(source, 'Demo.tsx')).toEqual([
 			{ name: 'label', type: 'string', default: 'hi' },
+		])
+	})
+
+	it('extracts leading JSDoc descriptions while ignoring plain comments and @tags', () => {
+		const source = `
+			interface Props {
+				/**
+				 * Visible text label inside the trigger.
+				 * Keeps multi-line summaries together.
+				 * @default "Save"
+				 */
+				label?: string
+				/* Plain block comment is ignored */
+				size?: 'sm' | 'md'
+				/*** Decorative comment is ignored */
+				disabled?: boolean
+				/** Number of retries. */
+				retries?: number
+			}
+			export default function Demo({ label = 'Save', size = 'md', disabled = false, retries = 3 }: Props) {
+				return null
+			}
+		`
+		expect(extractControls(source, 'Demo.tsx')).toEqual([
+			{
+				name: 'label',
+				type: 'string',
+				default: 'Save',
+				description: 'Visible text label inside the trigger. Keeps multi-line summaries together.',
+			},
+			{ name: 'size', type: 'select', options: ['sm', 'md'], default: 'md' },
+			{ name: 'disabled', type: 'boolean', default: false },
+			{ name: 'retries', type: 'number', default: 3, description: 'Number of retries.' },
+		])
+	})
+
+	it('resolves one-hop relative imported prop types and JSDoc without chasing a second hop or escaping root', async () => {
+		const root = await createProject({
+			'src/types.ts': `
+				export type DeepTone = 'a' | 'b'
+			`,
+			'src/Button.tsx': `
+				import type { DeepTone } from './types.js'
+				export type Size = 'sm' | 'md' | 'lg'
+				interface BaseProps {
+					/** Disables pointer and keyboard activation. */
+					disabled?: boolean
+				}
+				export interface ButtonProps extends BaseProps {
+					/** Button text shown to the user. */
+					label?: string
+					/** Visual size preset. */
+					size?: Size
+					deep?: DeepTone
+					onClick?: () => void
+				}
+			`,
+			'docs/examples/Basic.tsx': `
+				import type { ButtonProps } from '../../src/Button.js'
+				import { type Size as BtnSize } from '../../src/Button'
+				export default function Basic({ label = 'Go', size = 'md' as BtnSize, disabled = false, deep, onClick }: ButtonProps) {
+					return null
+				}
+			`,
+			'docs/Button.glimpse.md': `---
+title: Button
+---
+
+# Button
+
+\`\`\`glimpse
+src: ./examples/Basic
+title: Basic
+\`\`\`
+`,
+		})
+
+		const resolver = createProjectTypeResolver(root)
+		const exampleFile = path.join(root, 'docs/examples/Basic.tsx')
+		expect(resolver('../../../etc/passwd', exampleFile)).toBeNull()
+
+		const config = await loadConfig({ root })
+		const project = await loadProject(config)
+		const controls = project.examples[0]?.variants[0]?.controls
+		expect(controls).toEqual([
+			{
+				name: 'label',
+				type: 'string',
+				default: 'Go',
+				description: 'Button text shown to the user.',
+			},
+			{
+				name: 'size',
+				type: 'select',
+				options: ['sm', 'md', 'lg'],
+				default: 'md',
+				description: 'Visual size preset.',
+			},
+			{
+				name: 'disabled',
+				type: 'boolean',
+				default: false,
+				description: 'Disables pointer and keyboard activation.',
+			},
+		])
+
+		// JSDoc descriptions also flow into generated llms.txt / .md mirrors.
+		const doc = must(project.docs[0])
+		const md = renderDocMarkdown(doc, config)
+		expect(md).toContain('Button text shown to the user.')
+		expect(md).toContain('Visual size preset.')
+	})
+
+	it('falls back to defaults for unresolved imported/external types, handles cross-file intersections, and resolves dotted extensionless imports', async () => {
+		const root = await createProject({
+			'src/deep.ts': "export type DeepTone = 'a' | 'b'\n",
+			'src/Button.types.ts': `
+				import type { DeepTone } from './deep.js'
+				export type Size = 'sm' | 'md' | 'lg'
+				export interface ButtonProps {
+					/** Visual size preset. */
+					size?: Size
+					/** Second-hop imported tone. */
+					tone?: DeepTone
+					/** Visible content. */
+					children?: ReactNode
+					onClick?: () => void
+				}
+			`,
+			'docs/examples/Basic.tsx': `
+				import type { ButtonProps } from '../../src/Button.types'
+				type Size = 'xs' | 'xl'
+				export default function Basic({
+					size = 'md',
+					tone = 'a',
+					children = 'Save',
+					onClick,
+				}: ButtonProps & { size?: 'sm' | 'md' }) {
+					return null
+				}
+			`,
+			'docs/Button.glimpse.md': `---
+title: Button
+---
+
+# Button
+
+\`\`\`glimpse
+src: ./examples/Basic
+title: Basic
+\`\`\`
+`,
+		})
+
+		const config = await loadConfig({ root })
+		const project = await loadProject(config)
+		expect(project.examples[0]?.variants[0]?.controls).toEqual([
+			{
+				name: 'size',
+				type: 'select',
+				options: ['md', 'sm'],
+				default: 'md',
+				description: 'Visual size preset.',
+			},
+			{
+				name: 'tone',
+				type: 'string',
+				default: 'a',
+				description: 'Second-hop imported tone.',
+			},
+			{
+				name: 'children',
+				type: 'string',
+				default: 'Save',
+				description: 'Visible content.',
+			},
 		])
 	})
 })

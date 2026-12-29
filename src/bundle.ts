@@ -1,5 +1,5 @@
-import { createHash } from 'node:crypto'
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { access, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import {
@@ -12,7 +12,7 @@ import {
 } from 'rolldown'
 import { parseAst } from 'rolldown/parseAst'
 import type { ResolvedConfig } from './config.js'
-import { type Control, extractControls } from './controls.js'
+import { type Control, createProjectTypeResolver, extractControls } from './controls.js'
 import { GlimpseError } from './errors.js'
 import {
 	type GuardedRead,
@@ -22,6 +22,7 @@ import {
 	isWithin,
 	ownModule,
 	readRegularFile,
+	renameWithRetry,
 	toPosix,
 } from './paths.js'
 import { boundControls } from './runtime/protocol.js'
@@ -909,6 +910,17 @@ function resolveAxeCore(root: string): string | null {
 	}
 }
 
+async function writeAtomicFile(dest: string, data: string | Uint8Array): Promise<void> {
+	const tmp = `${dest}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`
+	try {
+		await writeFile(tmp, data)
+		await renameWithRetry(tmp, dest)
+	} catch (error) {
+		await unlink(tmp).catch(() => {})
+		throw error
+	}
+}
+
 export async function buildA11yBundle(
 	config: ResolvedConfig,
 	dev: boolean,
@@ -966,14 +978,15 @@ export async function buildA11yBundle(
 		await mkdir(path.dirname(target), { recursive: true })
 		const chunk = output.find((item): item is OutputChunk => item.type === 'chunk')
 		if (!chunk) throw new GlimpseError('Rolldown produced no entry chunk for a11y bundle')
-		await writeFile(target, chunk.code)
+		// Write sourcemap before the JS entry so access(target) never observes a missing map or partial JS.
 		const mapAsset = mapTarget
 			? output.find(item => item.type === 'asset' && item.fileName.endsWith('.map'))
 			: undefined
 		if (mapTarget && mapAsset?.type === 'asset') {
-			await writeFile(mapTarget, mapAsset.source)
+			await writeAtomicFile(mapTarget, mapAsset.source)
 			wroteMap = true
 		}
+		await writeAtomicFile(target, chunk.code)
 	} finally {
 		await bundle.close()
 	}
@@ -1327,7 +1340,11 @@ export async function compileEphemeralVariant(
 			code: entry.code,
 			css: combinedCss === '' ? null : combinedCss,
 			assets,
-			controls: boundControls(extractControls(input.source, input.file)),
+			controls: boundControls(
+				extractControls(input.source, input.file, {
+					resolveImport: createProjectTypeResolver(config.root),
+				}),
+			),
 			externals: [...usedExternals].toSorted(),
 		}
 	} finally {

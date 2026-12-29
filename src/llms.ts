@@ -101,7 +101,8 @@ function formatControl(control: Control): string {
 	if (control.default !== undefined) details.push(`default: ${JSON.stringify(control.default)}`)
 	if (control.attribute) details.push('attribute')
 	const suffix = details.length > 0 ? ` (${details.join(', ')})` : ''
-	return `- ${inlineCode(control.name)}: ${inlineCode(kind)}${suffix}`
+	const desc = control.description ? ` — ${singleLine(control.description)}` : ''
+	return `- ${inlineCode(control.name)}: ${inlineCode(kind)}${suffix}${desc}`
 }
 
 function formatStep(step: InteractionStep): string {

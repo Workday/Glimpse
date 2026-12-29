@@ -1746,7 +1746,27 @@ describe.concurrent('build file guards', () => {
 		)
 		expect(parseShellData(rawData).examples[ID]?.wrap).toBe(false)
 	})
+
+	it('retains the cached a11y bundle across builds instead of pruning it on cache save', async () => {
+		const root = await createProject(BUTTON_PROJECT)
+		const first = await buildProject(root)
+		const a11yEntry = requireString(first.manifest.runtime.a11y?.entry)
+		expect(a11yEntry).toMatch(/^a11y\/glimpse-a11y-[0-9a-f]{12}\.js$/)
+		const cachedA11y = path.join(root, '.glimpse-cache', 'build', 'files', a11yEntry)
+		const firstStat = await stat(cachedA11y)
+		expect(firstStat.isFile()).toBe(true)
+
+		const second = await buildProject(root)
+		expect(second.manifest.runtime.a11y?.entry).toBe(a11yEntry)
+		const secondStat = await stat(cachedA11y)
+		expect(secondStat.mtimeMs).toBe(firstStat.mtimeMs)
+	})
 })
+
+function requireString(value: string | undefined): string {
+	if (typeof value !== 'string') throw new Error('Expected string')
+	return value
+}
 
 function extractCanvasRoutes(canvasHtml: string) {
 	const match = /<script type="application\/json" id="glimpse-routes">([\s\S]*?)<\/script>/.exec(

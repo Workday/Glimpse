@@ -1,0 +1,250 @@
+name: Glimpse CI
+description: Run Glimpse component docs build, WCAG 2.2 AA accessibility audits (with SARIF), and visual/behavioral diffs with GitHub Step Summary reporting.
+
+inputs:
+  working-directory:
+    description: Directory containing the Glimpse project (default '.')
+    required: false
+    default: '.'
+  glimpse-bin:
+    description: Command used to invoke Glimpse (default 'npx --no-install glimpse')
+    required: false
+    default: 'npx --no-install glimpse'
+  config:
+    description: Optional path to glimpse.config.{ts,mts,mjs,js}
+    required: false
+    default: ''
+  out-dir:
+    description: Static site and report output directory (default 'glimpse-dist')
+    required: false
+    default: 'glimpse-dist'
+  base-path:
+    description: Optional URL prefix for subpath hosting during build (e.g. '/my-repo/')
+    required: false
+    default: ''
+  baseline:
+    description: Baseline snapshot directory (default '.glimpse-snapshots')
+    required: false
+    default: '.glimpse-snapshots'
+  baseline-audit:
+    description: Optional path to a prior glimpse-a11y.json report for incremental auditing
+    required: false
+    default: ''
+  chrome:
+    description: Optional Chrome or Chromium binary path (overrides $GLIMPSE_CHROME)
+    required: false
+    default: ''
+  concurrency:
+    description: Parallel headless Chrome pages, 1-16 (default '4')
+    required: false
+    default: '4'
+  no-build:
+    description: Set to 'true' to reuse an already built out-dir instead of running glimpse build
+    required: false
+    default: 'false'
+  audit:
+    description: Run axe-core WCAG 2.2 AA accessibility audit (default 'true')
+    required: false
+    default: 'true'
+  fail-on:
+    description: Minimum a11y impact to fail CI (critical|serious|moderate|minor)
+    required: false
+    default: ''
+  upload-sarif:
+    description: Upload glimpse-a11y.sarif to GitHub Code Scanning (requires security-events write permission)
+    required: false
+    default: 'false'
+  category:
+    description: Optional SARIF upload category (useful when running Glimpse for multiple packages in one job)
+    required: false
+    default: ''
+  diff:
+    description: Run visual and behavioral diff against the baseline directory (default 'false')
+    required: false
+    default: 'false'
+  base:
+    description: Label for the baseline side in glimpse-diff.json
+    required: false
+    default: ''
+  head:
+    description: Label for the candidate side in glimpse-diff.json
+    required: false
+    default: ''
+  threshold:
+    description: Per-pixel perceptual threshold from 0 to 1
+    required: false
+    default: ''
+  fail-on-diff:
+    description: Fail CI if any diff entry is changed, added, removed, or failed to capture
+    required: false
+    default: 'false'
+  step-summary:
+    description: Append Markdown audit and diff summaries to $GITHUB_STEP_SUMMARY (default 'true')
+    required: false
+    default: 'true'
+
+outputs:
+  sarif-file:
+    description: Path to generated glimpse-a11y.sarif (empty if audit did not produce one)
+    value: ${{ steps.run.outputs.sarif-file }}
+  diff-file:
+    description: Path to generated glimpse-diff.json (empty if diff did not produce one)
+    value: ${{ steps.run.outputs.diff-file }}
+
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        INPUT_WORKDIR: ${{ inputs.working-directory }}
+        INPUT_BIN: ${{ inputs.glimpse-bin }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_OUT_DIR: ${{ inputs.out-dir }}
+        INPUT_BASE_PATH: ${{ inputs.base-path }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_BASELINE_AUDIT: ${{ inputs.baseline-audit }}
+        INPUT_CHROME: ${{ inputs.chrome }}
+        INPUT_CONCURRENCY: ${{ inputs.concurrency }}
+        INPUT_NO_BUILD: ${{ inputs.no-build }}
+        INPUT_AUDIT: ${{ inputs.audit }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        INPUT_DIFF: ${{ inputs.diff }}
+        INPUT_BASE: ${{ inputs.base }}
+        INPUT_HEAD: ${{ inputs.head }}
+        INPUT_THRESHOLD: ${{ inputs.threshold }}
+        INPUT_FAIL_ON_DIFF: ${{ inputs.fail-on-diff }}
+        INPUT_STEP_SUMMARY: ${{ inputs.step-summary }}
+        GLIMPSE_CHROME_NO_SANDBOX: '1'
+        DBUS_SESSION_BUS_ADDRESS: ''
+        XDG_CACHE_HOME: /tmp/glimpse-cache
+      run: |
+        set -euo pipefail
+        INPUT_WORKDIR="${INPUT_WORKDIR:-.}"
+        INPUT_OUT_DIR="${INPUT_OUT_DIR:-glimpse-dist}"
+        repo_root="${GITHUB_WORKSPACE:-$(pwd)}"
+        cd "$INPUT_WORKDIR"
+        work_abs="$(pwd)"
+
+        # Split glimpse-bin into argv array safely without eval
+        read -r -a GLIMPSE_CMD <<< "$INPUT_BIN"
+
+        common_args=()
+        [[ -n "$INPUT_CONFIG" ]] && common_args+=(--config "$INPUT_CONFIG")
+        common_args+=(--outDir "$INPUT_OUT_DIR")
+
+        if [[ "$INPUT_NO_BUILD" != "true" ]]; then
+          build_args=(build "${common_args[@]}")
+          [[ -n "$INPUT_BASE_PATH" ]] && build_args+=(--base "$INPUT_BASE_PATH")
+          "${GLIMPSE_CMD[@]}" "${build_args[@]}"
+        fi
+
+        status=0
+        sarif_path=""
+        diff_path=""
+        local_sarif="${INPUT_OUT_DIR%/}/glimpse-a11y.sarif"
+        local_diff="${INPUT_OUT_DIR%/}/glimpse-diff.json"
+
+        if [[ "$INPUT_AUDIT" == "true" ]]; then
+          rm -f "$local_sarif"
+          audit_args=(audit --no-build "${common_args[@]}")
+          [[ -n "$INPUT_BASELINE" ]] && audit_args+=(--baseline "$INPUT_BASELINE")
+          [[ -n "$INPUT_BASELINE_AUDIT" ]] && audit_args+=(--baseline-audit "$INPUT_BASELINE_AUDIT")
+          [[ -n "$INPUT_CHROME" ]] && audit_args+=(--chrome "$INPUT_CHROME")
+          [[ -n "$INPUT_CONCURRENCY" ]] && audit_args+=(--concurrency "$INPUT_CONCURRENCY")
+          [[ -n "$INPUT_FAIL_ON" ]] && audit_args+=(--fail-on "$INPUT_FAIL_ON")
+
+          if [[ "$INPUT_UPLOAD_SARIF" == "true" ]]; then
+            audit_args+=(--format sarif)
+            if ! "${GLIMPSE_CMD[@]}" "${audit_args[@]}" > /dev/null; then
+              status=1
+            fi
+            if [[ -f "$local_sarif" ]]; then
+              # Prefix SARIF artifact URIs when working-directory is nested under the repo root.
+              SARIF_FILE="$local_sarif" REPO_ROOT="$repo_root" WORK_ABS="$work_abs" node -e '
+                const fs = require("node:fs");
+                const path = require("node:path");
+                const rel = path.relative(process.env.REPO_ROOT, process.env.WORK_ABS).replace(/\\/g, "/");
+                if (!rel || rel === "." || rel.startsWith("..")) process.exit(0);
+                const prefix = rel.replace(/\/+$/, "") + "/";
+                const data = JSON.parse(fs.readFileSync(process.env.SARIF_FILE, "utf8"));
+                for (const run of data.runs ?? []) {
+                  for (const result of run.results ?? []) {
+                    for (const loc of result.locations ?? []) {
+                      const art = loc?.physicalLocation?.artifactLocation;
+                      if (art && typeof art.uri === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(art.uri) && !art.uri.startsWith("/")) {
+                        art.uri = prefix + art.uri.replace(/^\.\//, "");
+                      }
+                    }
+                  }
+                }
+                fs.writeFileSync(process.env.SARIF_FILE, JSON.stringify(data, null, "\t") + "\n");
+              '
+              sarif_path="${work_abs}/${local_sarif}"
+            fi
+          fi
+
+          if [[ "$INPUT_STEP_SUMMARY" == "true" ]]; then
+            md_args=(audit --no-build "${common_args[@]}" --format markdown)
+            if [[ "$INPUT_UPLOAD_SARIF" == "true" && -f "${INPUT_OUT_DIR%/}/glimpse-a11y.json" ]]; then
+              md_args+=(--baseline-audit "${INPUT_OUT_DIR%/}/glimpse-a11y.json")
+            else
+              [[ -n "$INPUT_BASELINE" ]] && md_args+=(--baseline "$INPUT_BASELINE")
+              [[ -n "$INPUT_BASELINE_AUDIT" ]] && md_args+=(--baseline-audit "$INPUT_BASELINE_AUDIT")
+              [[ -n "$INPUT_FAIL_ON" ]] && md_args+=(--fail-on "$INPUT_FAIL_ON")
+            fi
+            [[ -n "$INPUT_CHROME" ]] && md_args+=(--chrome "$INPUT_CHROME")
+            [[ -n "$INPUT_CONCURRENCY" ]] && md_args+=(--concurrency "$INPUT_CONCURRENCY")
+            audit_md=""
+            if ! audit_md="$("${GLIMPSE_CMD[@]}" "${md_args[@]}")"; then
+              status=1
+            fi
+            if [[ -n "$audit_md" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+              printf '%s\n\n' "$audit_md" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          elif [[ "$INPUT_UPLOAD_SARIF" != "true" ]]; then
+            if ! "${GLIMPSE_CMD[@]}" "${audit_args[@]}"; then
+              status=1
+            fi
+          fi
+        fi
+
+        if [[ "$INPUT_DIFF" == "true" ]]; then
+          rm -f "$local_diff"
+          diff_args=(diff --no-build "${common_args[@]}" --format markdown)
+          [[ -n "$INPUT_BASELINE" ]] && diff_args+=(--baseline "$INPUT_BASELINE")
+          [[ -n "$INPUT_CHROME" ]] && diff_args+=(--chrome "$INPUT_CHROME")
+          [[ -n "$INPUT_CONCURRENCY" ]] && diff_args+=(--concurrency "$INPUT_CONCURRENCY")
+          [[ -n "$INPUT_BASE" ]] && diff_args+=(--base "$INPUT_BASE")
+          [[ -n "$INPUT_HEAD" ]] && diff_args+=(--head "$INPUT_HEAD")
+          [[ -n "$INPUT_THRESHOLD" ]] && diff_args+=(--threshold "$INPUT_THRESHOLD")
+          [[ "$INPUT_FAIL_ON_DIFF" == "true" ]] && diff_args+=(--fail-on-diff)
+
+          diff_md=""
+          if ! diff_md="$("${GLIMPSE_CMD[@]}" "${diff_args[@]}")"; then
+            status=1
+          fi
+          if [[ -f "$local_diff" ]]; then
+            diff_path="${work_abs}/${local_diff}"
+          fi
+          if [[ "$INPUT_STEP_SUMMARY" == "true" && -n "$diff_md" && -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            printf '%s\n\n' "$diff_md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+
+        echo "sarif-file=${sarif_path}" >> "$GITHUB_OUTPUT"
+        echo "diff-file=${diff_path}" >> "$GITHUB_OUTPUT"
+        echo "gate-status=${status}" >> "$GITHUB_OUTPUT"
+
+    - name: Upload SARIF to GitHub Code Scanning
+      if: inputs.audit == 'true' && inputs.upload-sarif == 'true' && steps.run.outputs.sarif-file != ''
+      uses: github/codeql-action/upload-sarif@v4
+      with:
+        sarif_file: ${{ steps.run.outputs.sarif-file }}
+        category: ${{ inputs.category }}
+
+    - name: Enforce Glimpse CI gates
+      if: steps.run.outputs.gate-status != '0'
+      shell: bash
+      run: exit 1

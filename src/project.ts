@@ -2,7 +2,12 @@ import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { sha256 } from './cache.js'
 import type { ResolvedConfig } from './config.js'
-import { type Control, extractControls } from './controls.js'
+import {
+	type Control,
+	type ControlImportResolver,
+	createProjectTypeResolver,
+	extractControls,
+} from './controls.js'
 import {
 	type Variant,
 	discoverDocs,
@@ -182,6 +187,7 @@ export async function loadProject(
 	const skillContext: SkillContext = {
 		source: () => (source ??= skillSource(config.root, signal)),
 	}
+	const resolveImport = createProjectTypeResolver(config.root)
 	const load = (file: string, kind: DocKind, catalogDocs?: readonly Doc[]) => {
 		const markdownLinks = new Map<string, string>()
 		const resolveLink = linkResolver(
@@ -194,7 +200,17 @@ export async function loadProject(
 			strictLinks,
 			markdownLinks,
 		)
-		return loadDoc(file, config, kind, resolveLink, markdownLinks, skillContext, pages, catalogDocs)
+		return loadDoc(
+			file,
+			config,
+			kind,
+			resolveLink,
+			markdownLinks,
+			skillContext,
+			pages,
+			resolveImport,
+			catalogDocs,
+		)
 	}
 	const [components, skills] = await Promise.all([
 		Promise.all(componentFiles.map(file => load(file, 'component'))),
@@ -607,6 +623,7 @@ async function loadDoc(
 	markdownLinks: Map<string, string>,
 	skillContext: SkillContext,
 	pages: ReadonlyMap<string, PageRef>,
+	resolveImport: ControlImportResolver,
 	catalogDocs: readonly Doc[] = [],
 ): Promise<Doc> {
 	const relFile = relOf(config, file)
@@ -679,7 +696,11 @@ async function loadDoc(
 						variants: await Promise.all(
 							variants.map(async v => {
 								const source = await readFileInside(config.root, v.file)
-								return { ...v, source, controls: extractControls(source, v.file) }
+								return {
+									...v,
+									source,
+									controls: extractControls(source, v.file, { resolveImport }),
+								}
 							}),
 						),
 					}

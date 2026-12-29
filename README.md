@@ -342,6 +342,60 @@ Use `glimpse snapshot --audit` to save `glimpse-a11y.json` in the baseline direc
 `glimpse audit --baseline <dir>` and `glimpse diff --audit` can reuse matching results and write the
 current report to `<outDir>/glimpse-a11y.json`.
 
+### GitHub Action
+
+Run Glimpse accessibility audits (with optional SARIF upload to GitHub Code Scanning) and
+visual/behavioral diffs (with automatic `$GITHUB_STEP_SUMMARY` Markdown tables) in any workflow
+using the bundled composite action:
+
+```yaml
+permissions:
+  contents: read
+  security-events: write # required only when upload-sarif is 'true'
+
+steps:
+  - uses: actions/checkout@v7
+  - uses: actions/setup-node@v7
+    with:
+      node-version: 24
+  - run: npm ci
+  - uses: Workday/Glimpse@main # or pin to a release tag once published (e.g. @v1.1.0)
+    with:
+      audit: 'true'
+      fail-on: serious
+      upload-sarif: 'true'
+      diff: 'true'
+      fail-on-diff: 'true'
+```
+
+See [`action.yml`](./action.yml) for all inputs (`working-directory`, `config`, `out-dir`,
+`base-path`, `baseline`, `baseline-audit`, `chrome`, `concurrency`, `threshold`, `category`,
+`step-summary`).
+
+## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> Benchmarks & comparison
+
+Measured on a 60-component TypeScript fixture (60 `.glimpse.md` docs, 60 React `.tsx` examples
+importing shared prop types + 20 Web Component `.wc.ts` variants = 80 live variants) on Apple M1
+Pro, Node v24.11.1 (representative run; reproduce with `npm run build && node scripts/bench.mjs`):
+
+| Metric                                | Glimpse (`@workday/glimpse`) |
+| ------------------------------------- | ---------------------------- |
+| Required runtime dependencies         | **1** (`rolldown`)           |
+| Published npm tarball                 | **493 KB** packed (89 files) |
+| `glimpse dev` cold boot (80 variants) | **~270 ms**                  |
+| `glimpse build` cold static site      | **~325 ms** (88 chunks)      |
+| `glimpse build` warm cached rebuild   | **~190 ms** (81/81 cached)   |
+| Single-component edit rebuild         | **~280 ms**                  |
+
+| Capability                  | Glimpse                                  | Storybook                         | Ladle / Histoire               |
+| --------------------------- | ---------------------------------------- | --------------------------------- | ------------------------------ |
+| Authoring format            | Plain `.glimpse.md` + normal files       | CSF story DSL + MDX               | CSF subset / `.story.vue`      |
+| Multi-framework in one site | React, Web Components, HTML + plug       | One framework per Storybook       | Single-framework (React / Vue) |
+| Controls type inference     | Rolldown AST + 1-hop imports + JSDoc     | `react-docgen-typescript` (`tsc`) | Static / framework-specific    |
+| Visual & behavioral diffs   | Built-in CDP WebP + AX tree              | Paid SaaS (Chromatic) or plugins  | External Playwright/Chromatic  |
+| WCAG 2.2 AA CI + SARIF      | Built-in (`glimpse audit`)               | `@storybook/addon-a11y` + runner  | External                       |
+| Agent tooling               | `llms.txt`, `.md`, WebMCP, `glimpse mcp` | Separate MCP addon                | None built-in                  |
+
 ## <img src="./assets/glimpse.svg" width="32" height="32" align="absmiddle" alt=""> WebMCP, `window.$glimpse` & `window.glimpseAgent`
 
 ### Enabling native WebMCP in your MCP client

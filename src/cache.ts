@@ -311,7 +311,7 @@ export class BuildCache {
 		return new BuildCache(dir, key, units)
 	}
 
-	async save(units: Map<string, UnitRecord>): Promise<void> {
+	async save(units: Map<string, UnitRecord>, extraKeep: Iterable<string> = []): Promise<void> {
 		const modules: GraphEntry[] = []
 		const moduleIndex = new Map<string, number>()
 		const indexOf = (entry: GraphEntry): number => {
@@ -347,6 +347,7 @@ export class BuildCache {
 			throw error
 		}
 		const keep = new Set([...units.values()].flatMap(u => u.files))
+		for (const file of extraKeep) keep.add(file)
 		const stored = await readdir(this.filesDir, { recursive: true, withFileTypes: true }).catch(
 			() => [],
 		)
