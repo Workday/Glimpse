@@ -1917,6 +1917,18 @@ describe('ephemeral variant hot-swap', () => {
 			expect(
 				host.received.map(r => r.message).filter(m => m.type === 'glimpse:exit-preview'),
 			).toEqual([{ type: 'glimpse:exit-preview' }])
+
+			// Replayed interaction steps pressing Alt+Escape do not trigger a host preview exit
+			const done = host.next('glimpse:run-complete')
+			host.send({
+				type: 'glimpse:run-steps',
+				runId: 'alt-esc-step',
+				steps: [{ press: 'Alt+Escape' }],
+			})
+			await done
+			expect(
+				host.received.map(r => r.message).filter(m => m.type === 'glimpse:exit-preview'),
+			).toHaveLength(1)
 		} finally {
 			await c.dispose()
 		}

@@ -7945,7 +7945,8 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		respondLikeCanvas(win)
 		loaded(win)
 
-		// Discoverability in Alt overlay and Environment -> Shortcuts
+		// Discoverability in aria-description, Alt overlay, and Environment -> Shortcuts
+		expect(iframe.getAttribute('aria-description')).toBe('Press Alt+Escape to exit preview')
 		expect(element('.nav-hints').textContent).toContain('Exit preview')
 		ctx.openDrawer('environment')
 		const shortcutsText = element('[data-shortcuts-expander] .shortcuts').textContent
@@ -7998,7 +7999,7 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		expect(diffView.contains(document.activeElement)).toBe(true)
 		expect(document.activeElement).not.toBe(diffFrame)
 
-		// Open modal dialog blocks preview exit from hijacking focus
+		// Open modal dialog and inert stage both block preview exit from hijacking focus
 		const dialog = must(document.querySelector<HTMLElement>('ui-dialog.palette'))
 		dialog.setAttribute('open', '')
 		onTestFinished(() => dialog.removeAttribute('open'))
@@ -8006,6 +8007,14 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		fromCanvas(diffWin, { type: 'glimpse:exit-preview' })
 		expect(document.activeElement).toBe(diffFrame)
 		dialog.removeAttribute('open')
+
+		const stage = element('.stage')
+		stage.setAttribute('inert', '')
+		onTestFinished(() => stage.removeAttribute('inert'))
+		diffFrame.focus()
+		fromCanvas(diffWin, { type: 'glimpse:exit-preview' })
+		expect(document.activeElement).toBe(diffFrame)
+		stage.removeAttribute('inert')
 	})
 })
 

@@ -708,8 +708,8 @@ function examplePlaceholder(example: Example, root: string, eager: boolean): str
 		: ' data-fit'
 	const stageContent = example.primary
 		? eager
-			? `<div class="specimen-resizable"><iframe class="specimen-frame" data-glimpse-ssr-frame title="${escapeHtml(example.title)} preview" loading="eager" fetchpriority="high" src="${escapeHtml(`${root}canvas.html#${iframeQuery}`)}"${sizeAttr}></iframe></div>`
-			: `<div class="specimen-resizable"><iframe class="specimen-frame" data-glimpse-ssr-frame title="${escapeHtml(example.title)} preview" loading="lazy" fetchpriority="low" data-glimpse-lazy-src="${escapeHtml(`${root}canvas.html#${iframeQuery}`)}"${sizeAttr}></iframe></div>`
+			? `<div class="specimen-resizable"><iframe class="specimen-frame" data-glimpse-ssr-frame title="${escapeHtml(example.title)} preview" aria-description="Press Alt+Escape to exit preview" loading="eager" fetchpriority="high" src="${escapeHtml(`${root}canvas.html#${iframeQuery}`)}"${sizeAttr}></iframe></div>`
+			: `<div class="specimen-resizable"><iframe class="specimen-frame" data-glimpse-ssr-frame title="${escapeHtml(example.title)} preview" aria-description="Press Alt+Escape to exit preview" loading="lazy" fetchpriority="low" data-glimpse-lazy-src="${escapeHtml(`${root}canvas.html#${iframeQuery}`)}"${sizeAttr}></iframe></div>`
 		: '<p class="specimen-empty">No live preview</p>'
 	const codeOpenAttr = example.primary ? '' : ' open'
 	const code = source

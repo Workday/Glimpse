@@ -796,6 +796,7 @@ export function createCanvas(options: CanvasOptions): Canvas {
 	}
 	const onKeydown = (event: KeyboardEvent) => {
 		if (
+			running ||
 			event.defaultPrevented ||
 			event.isComposing ||
 			event.repeat ||

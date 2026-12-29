@@ -1119,12 +1119,15 @@ export function createApp(options: AppOptions): App {
 		const state = store.get()
 		if (state.focus) {
 			focus.focusBar()
+			if (document.activeElement === iframe) stage.focus({ preventScroll: true })
 			return
 		}
 		if (state.stage === 'diff') {
 			const target =
 				visibleControl(diffView, '.diff-header button:not([hidden]):not([disabled])') ?? diffView
 			target.focus({ preventScroll: true })
+			if (document.activeElement !== target) stage.focus({ preventScroll: true })
+			else if (target !== diffView) target.scrollIntoView({ block: 'nearest', behavior: 'instant' })
 			return
 		}
 		const specimenEl = iframe.closest<HTMLElement>('.specimen')
@@ -1133,6 +1136,8 @@ export function createApp(options: AppOptions): App {
 				? visibleControl(specimenEl, '.specimen-focus:not([hidden]):not([disabled])')
 				: null) ?? stage
 		target.focus({ preventScroll: true })
+		if (document.activeElement !== target) stage.focus({ preventScroll: true })
+		else if (target !== stage) target.scrollIntoView({ block: 'nearest', behavior: 'instant' })
 	}
 	Reflect.deleteProperty(window, '__glimpseClearBoot')
 	delete html.dataset['glimpseNav']
@@ -1145,6 +1150,13 @@ export function createApp(options: AppOptions): App {
 	const onEscape = (event: KeyboardEvent) => {
 		if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat)
 			return
+		if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+			if (document.activeElement instanceof HTMLIFrameElement) {
+				event.preventDefault()
+				exitPreview(document.activeElement)
+			}
+			return
+		}
 		if (store.get().focus || !isNarrow()) return
 		if (event.target instanceof Element && event.target.closest('ui-dialog-content')) return
 		dismiss()

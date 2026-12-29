@@ -157,6 +157,7 @@ category. If nothing matches, choose one of the suggestions below **Did you mean
 | `[` / `]`          | Open the previous or next doc in the whole catalog. Alt+`[` / `]` also work. |
 | `\` or Cmd/Ctrl+B  | Collapse or expand the sidebar.                                              |
 | Alt+`↑` / `↓`      | Move between sections on the page.                                           |
+| Alt+`Esc`          | Exit a focused preview iframe back to the shell.                             |
 
 Turn off single-key navigation under **Environment → Shortcuts**.
 
