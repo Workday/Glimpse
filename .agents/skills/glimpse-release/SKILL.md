@@ -1,9 +1,7 @@
 ---
 name: glimpse-release
 description:
-  Author agent-native CHANGELOG.md entries and cut a new @workday/glimpse release (version bump PR,
-  verification, git tag vX.Y.Z, npm OIDC publish via release.yml, and optional floating v1 GitHub
-  Action tag). Use when preparing, authoring, or deploying a Glimpse release.
+  Use when preparing, authoring, or deploying a Glimpse release. Or when user asks to cut a release.
 ---
 
 # Glimpse Release & Changelog Skill
