@@ -358,7 +358,14 @@ export function createBrowserMcpBackend(options: BrowserMcpBackendOptions): McpB
 						sessionId,
 						signal: options.signal,
 					})
-					await cdp.send('Page.navigate', { url: targetUrl }, { sessionId, signal: options.signal })
+					const navRes = await cdp.send(
+						'Page.navigate',
+						{ url: targetUrl },
+						{ sessionId, signal: options.signal },
+					)
+					if (typeof navRes['errorText'] === 'string' && navRes['errorText']) {
+						throw new GlimpseError(`Failed to navigate to ${targetUrl}: ${navRes['errorText']}`)
+					}
 					await waitForGlimpse(cdp, sessionId, GLIMPSE_READY_TIMEOUT_MS)
 					log(`connected headless Chrome to ${targetUrl}`)
 					const ready: BrowserSession = { chrome, cdp, sessionId, offDialog }

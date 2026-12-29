@@ -921,6 +921,8 @@ async function writeAtomicFile(dest: string, data: string | Uint8Array): Promise
 	}
 }
 
+const a11yBuildCache = new Map<string, Promise<{ code: string; map?: string }>>()
+
 export async function buildA11yBundle(
 	config: ResolvedConfig,
 	dev: boolean,
@@ -931,13 +933,14 @@ export async function buildA11yBundle(
 	if (!axePath) return null
 	const wrapperPath = ownModule('runtime/a11y')
 	const [axeBytes, wrapperBytes] = await Promise.all([readFile(axePath), readFile(wrapperPath)])
-	const hash = sha256(
+	const fullHash = sha256(
 		JSON.stringify({
 			axe: sha256(axeBytes),
 			wrapper: sha256(wrapperBytes),
 			dev,
 		}),
-	).slice(0, 12)
+	)
+	const hash = fullHash.slice(0, 12)
 	const entry = `a11y/glimpse-a11y-${hash}.js`
 	const mapEntry = dev ? `${entry}.map` : undefined
 	const target = path.join(writeDir, entry)
@@ -947,49 +950,69 @@ export async function buildA11yBundle(
 		if (mapTarget) await access(mapTarget)
 		return { entry, hash, ...(mapEntry ? { map: mapEntry } : {}) }
 	} catch {}
-	const plugin: Plugin = {
-		name: 'glimpse:a11y',
-		resolveId(source) {
-			if (source === 'axe-core') return axePath
-			return null
-		},
-	}
-	const bundle = await rolldown({
-		input: wrapperPath,
-		cwd: config.root,
-		platform: 'browser',
-		logLevel: 'warn',
-		onLog(level, log, defaultHandler) {
-			if (shouldIgnoreRolldownLog(log)) return
-			defaultHandler(level, log)
-		},
-		resolve: { extensionAlias: { '.js': ['.js', '.ts', '.tsx'] } },
-		plugins: [plugin],
-	})
-	let wroteMap = false
-	try {
-		const { output } = await bundle.generate({
-			format: 'esm',
-			minify: !dev,
-			sourcemap: dev,
-			codeSplitting: false,
-			entryFileNames: path.basename(entry),
+
+	let compiled = a11yBuildCache.get(fullHash)
+	if (!compiled) {
+		const buildPromise = (async (): Promise<{ code: string; map?: string }> => {
+			const plugin: Plugin = {
+				name: 'glimpse:a11y',
+				resolveId(source) {
+					if (source === 'axe-core') return axePath
+					return null
+				},
+			}
+			const bundle = await rolldown({
+				input: wrapperPath,
+				cwd: config.root,
+				platform: 'browser',
+				logLevel: 'warn',
+				onLog(level, log, defaultHandler) {
+					if (shouldIgnoreRolldownLog(log)) return
+					defaultHandler(level, log)
+				},
+				resolve: { extensionAlias: { '.js': ['.js', '.ts', '.tsx'] } },
+				plugins: [plugin],
+			})
+			try {
+				const { output } = await bundle.generate({
+					format: 'esm',
+					minify: !dev,
+					sourcemap: dev,
+					codeSplitting: false,
+					entryFileNames: path.basename(entry),
+				})
+				const chunk = output.find((item): item is OutputChunk => item.type === 'chunk')
+				if (!chunk) throw new GlimpseError('Rolldown produced no entry chunk for a11y bundle')
+				const mapAsset = mapTarget
+					? output.find(item => item.type === 'asset' && item.fileName.endsWith('.map'))
+					: undefined
+				const mapSource =
+					mapAsset?.type === 'asset' && typeof mapAsset.source === 'string'
+						? mapAsset.source
+						: undefined
+				return {
+					code: chunk.code,
+					...(mapSource !== undefined ? { map: mapSource } : {}),
+				}
+			} finally {
+				await bundle.close()
+			}
+		})()
+		a11yBuildCache.set(fullHash, buildPromise)
+		compiled = buildPromise
+		buildPromise.catch(() => {
+			if (a11yBuildCache.get(fullHash) === buildPromise) a11yBuildCache.delete(fullHash)
 		})
-		await mkdir(path.dirname(target), { recursive: true })
-		const chunk = output.find((item): item is OutputChunk => item.type === 'chunk')
-		if (!chunk) throw new GlimpseError('Rolldown produced no entry chunk for a11y bundle')
-		// Write sourcemap before the JS entry so access(target) never observes a missing map or partial JS.
-		const mapAsset = mapTarget
-			? output.find(item => item.type === 'asset' && item.fileName.endsWith('.map'))
-			: undefined
-		if (mapTarget && mapAsset?.type === 'asset') {
-			await writeAtomicFile(mapTarget, mapAsset.source)
-			wroteMap = true
-		}
-		await writeAtomicFile(target, chunk.code)
-	} finally {
-		await bundle.close()
 	}
+	const { code, map } = await compiled
+	await mkdir(path.dirname(target), { recursive: true })
+	let wroteMap = false
+	// Write sourcemap before the JS entry so access(target) never observes a missing map or partial JS.
+	if (mapTarget && map !== undefined) {
+		await writeAtomicFile(mapTarget, map)
+		wroteMap = true
+	}
+	await writeAtomicFile(target, code)
 	return { entry, hash, ...(wroteMap && mapEntry ? { map: mapEntry } : {}) }
 }
 

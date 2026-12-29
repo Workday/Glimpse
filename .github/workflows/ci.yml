@@ -12,6 +12,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: read
 
 jobs:
   changes:
@@ -21,68 +22,100 @@ jobs:
     outputs:
       code: ${{ steps.detect.outputs.code }}
       format: ${{ steps.detect.outputs.format }}
+      unit_matrix: ${{ steps.detect.outputs.unit_matrix }}
+      tear_matrix: ${{ steps.detect.outputs.tear_matrix }}
     steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Classify changed files
+      - name: Classify changed files and build matrices
         id: detect
-        shell: bash
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const isFullMatrix = context.eventName !== 'pull_request'
+            const unitMatrix = isFullMatrix
+              ? [
+                  { os: 'ubuntu-latest', node: 22 },
+                  { os: 'ubuntu-latest', node: 24 },
+                  { os: 'macos-latest', node: 22 },
+                  { os: 'macos-latest', node: 24 },
+                  { os: 'windows-latest', node: 22 },
+                  { os: 'windows-latest', node: 24 },
+                ]
+              : [
+                  { os: 'ubuntu-latest', node: 22 },
+                  { os: 'ubuntu-latest', node: 24 },
+                  { os: 'windows-latest', node: 24 },
+                ]
+            const tearMatrix = isFullMatrix
+              ? [
+                  { os: 'ubuntu-latest', args: '--runs 200' },
+                  { os: 'macos-latest', args: '--runs 200 --os-only' },
+                  { os: 'windows-latest', args: '--runs 200 --os-only' },
+                ]
+              : [{ os: 'ubuntu-latest', args: '--runs 200' }]
 
-          emit() {
-            echo "$1=$2"
-            echo "$1=$2" >> "$GITHUB_OUTPUT"
-          }
+            core.setOutput('unit_matrix', JSON.stringify(unitMatrix))
+            core.setOutput('tear_matrix', JSON.stringify(tearMatrix))
 
-          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
-            emit code true
-            emit format true
-            exit 0
-          fi
+            const emit = (code, format) => {
+              core.info(`code=${code} format=${format} fullMatrix=${isFullMatrix}`)
+              core.setOutput('code', String(code))
+              core.setOutput('format', String(format))
+            }
 
-          diff_range=""
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]] && git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
-            diff_range="${PR_BASE_SHA}...HEAD"
-          elif [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-            diff_range="${BEFORE_SHA}..HEAD"
-          elif git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-            diff_range="HEAD~1..HEAD"
-          fi
+            if (context.eventName === 'workflow_dispatch') {
+              emit(true, true)
+              return
+            }
 
-          if [[ -z "$diff_range" ]]; then
-            emit code true
-            emit format true
-            exit 0
-          fi
+            let files = null
+            try {
+              if (context.eventName === 'pull_request' && context.payload.pull_request) {
+                const prFiles = await github.paginate(github.rest.pulls.listFiles, {
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  pull_number: context.payload.pull_request.number,
+                  per_page: 100,
+                })
+                files = prFiles.map(f => f.filename)
+              } else if (context.eventName === 'push') {
+                const before = context.payload.before
+                const head = context.sha
+                if (before && before !== '0000000000000000000000000000000000000000') {
+                  const cmp = await github.rest.repos.compareCommitsWithBasehead({
+                    owner: context.repo.owner,
+                    repo: context.repo.repo,
+                    basehead: `${before}...${head}`,
+                  })
+                  files = (cmp.data.files ?? []).map(f => f.filename)
+                }
+              }
+            } catch (error) {
+              core.warning(`Could not list changed files via API (${error}); running full checks`)
+            }
 
-          code=false
-          format=false
-          while IFS= read -r file; do
-            [[ -z "$file" ]] && continue
-            echo "  changed: $file"
-            if [[ "$file" =~ \.([cm]?[jt]sx?|json|mdx?)$ ]]; then
-              format=true
-            fi
-            # Explicit allow-list of prose-only docs that do not affect build, tests, skills, or demo.
-            if ! [[ "$file" =~ ^(README\.md|ARCHITECTURE\.md|CHANGELOG\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|SECURITY\.md|LICENSE|THIRD-PARTY-LICENSES|\.github/ISSUE_TEMPLATE/.*|\.github/PULL_REQUEST_TEMPLATE\.md)$ ]]; then
-              code=true
-            fi
-          done < <(git diff --name-only "$diff_range")
+            if (!files || files.length === 0) {
+              emit(true, true)
+              return
+            }
 
-          emit code "$code"
-          emit format "$format"
+            const FORMAT_RE = /\.([cm]?[jt]sx?|json|mdx?)$/
+            // Explicit allow-list of prose-only docs that do not affect build, tests, skills, or demo.
+            const PROSE_ONLY_RE =
+              /^(README\.md|ARCHITECTURE\.md|CHANGELOG\.md|CONTRIBUTING\.md|CODE_OF_CONDUCT\.md|SECURITY\.md|LICENSE|THIRD-PARTY-LICENSES|\.github\/ISSUE_TEMPLATE\/.*|\.github\/PULL_REQUEST_TEMPLATE\.md)$/
 
-  format:
-    name: Format check
+            let code = false
+            let format = false
+            for (const file of files) {
+              core.info(`  changed: ${file}`)
+              if (FORMAT_RE.test(file)) format = true
+              if (!PROSE_ONLY_RE.test(file)) code = true
+            }
+            emit(code, format)
+
+  checks:
+    name: Checks (Format, Typecheck, Lint, Build, Package, Demo)
     needs: changes
-    if: needs.changes.outputs.format == 'true'
+    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.format == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -92,11 +125,67 @@ jobs:
         with:
           node-version: 24
 
-      - run: npm install --no-audit --no-fund
-      - run: npm run format:check
+      - name: Cache node_modules
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
-  verify:
-    name: Verify (${{ matrix.os }}, Node ${{ matrix.node }})
+      - if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Run static checks and build in parallel
+        shell: bash
+        env:
+          RUN_FORMAT: ${{ needs.changes.outputs.format }}
+          RUN_CODE: ${{ needs.changes.outputs.code }}
+        run: |
+          set -uo pipefail
+          pids=()
+          names=()
+
+          start() {
+            names+=("$1")
+            shift
+            "$@" &
+            pids+=($!)
+          }
+
+          if [[ "$RUN_FORMAT" == "true" ]]; then
+            start "format:check" npm run format:check
+          fi
+          if [[ "$RUN_CODE" == "true" ]]; then
+            start "typecheck" npm run typecheck
+            start "lint" npm run lint
+            start "build" npm run build
+          fi
+
+          failed=0
+          for i in "${!pids[@]}"; do
+            if ! wait "${pids[$i]}"; then
+              echo "::error::${names[$i]} failed"
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Verify package and demo build in parallel
+        if: needs.changes.outputs.code == 'true'
+        shell: bash
+        run: |
+          set -uo pipefail
+          npm run check-package &
+          p1=$!
+          npm run demo:build &
+          p2=$!
+          failed=0
+          wait "$p1" || { echo "::error::check-package failed"; failed=1; }
+          wait "$p2" || { echo "::error::demo:build failed"; failed=1; }
+          exit "$failed"
+
+  unit:
+    name: Unit (${{ matrix.os }}, Node ${{ matrix.node }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ${{ matrix.os }}
@@ -104,8 +193,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [22, 24]
+        include: ${{ fromJson(needs.changes.outputs.unit_matrix) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -113,24 +201,40 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
 
-      - uses: oven-sh/setup-bun@v2
+      - name: Cache node_modules
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
-      - run: npm install --no-audit --no-fund
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run test:unit
-      - run: npm run test:tear
-      - run: npm run build
-      - run: npm run check-package
-      - run: npm run demo:build
-        if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+      - if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
 
-  browser:
-    name: Browser capture tests (Ubuntu, Node 24)
+      - if: matrix.os == 'ubuntu-latest' && matrix.node == 24
+        run: npm run test:unit
+
+      - if: matrix.os != 'ubuntu-latest' || matrix.node != 24
+        run: npm run build
+
+      - if: matrix.os != 'ubuntu-latest' || matrix.node != 24
+        run: npm run test:unit
+        env:
+          GLIMPSE_SKIP_SHELL_BUILD: '1'
+
+      - if: matrix.os != 'ubuntu-latest' || matrix.node != 24
+        run: npm run check-package
+
+  tear:
+    name: Tear (${{ matrix.os }})
     needs: changes
     if: needs.changes.outputs.code == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.changes.outputs.tear_matrix) }}
     steps:
       - uses: actions/checkout@v7
 
@@ -138,10 +242,51 @@ jobs:
         with:
           node-version: 24
 
-      - run: npm install --no-audit --no-fund
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Cache node_modules
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
+      - run: node scripts/run-tear.mjs ${{ matrix.args }}
+
+  browser:
+    name: Browser (${{ matrix.shard }}/4, Ubuntu, Node 24)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Cache node_modules
+        id: cache-deps
+        uses: actions/cache@v4
+        with:
+          path: node_modules
+          key: node-modules-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - if: steps.cache-deps.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
+
       - run: npm run build
-      - run: npm run test:browser -- --maxConcurrency=1
+      - run: npm run test:browser -- --maxConcurrency=1 --shard=${{ matrix.shard }}/4
         env:
           GLIMPSE_CHROME_NO_SANDBOX: '1'
+          GLIMPSE_SKIP_SHELL_BUILD: '1'
           DBUS_SESSION_BUS_ADDRESS: ''
           XDG_CACHE_HOME: /tmp/glimpse-cache

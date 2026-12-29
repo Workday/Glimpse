@@ -31,6 +31,7 @@ import {
 	siteTargets,
 	targetKey,
 	validateConcurrency,
+	validateStepTimeout,
 } from './capture.js'
 import type { ResolvedConfig } from './config.js'
 import {
@@ -97,6 +98,8 @@ export interface SnapshotOptions {
 	chrome?: string
 	/** Parallel capture pages (1–16). Default: 4. */
 	concurrency?: number
+	/** Per-step interaction timeout in milliseconds for declared states (50–15000). Default: 15000. */
+	stepTimeoutMs?: number
 	skipBuild?: boolean
 	signal?: AbortSignal
 	/** Receives warnings, such as capturing with an unpinned local Chrome. */
@@ -429,6 +432,7 @@ async function collect(
 	const withAudit = options.audit === true
 	throwIfAborted(signal)
 	const concurrency = validateConcurrency(options.concurrency)
+	const stepTimeoutMs = validateStepTimeout(options.stepTimeoutMs)
 	const projectRoot = config.root
 	const baselineOption = options.baseline ?? DEFAULT_BASELINE
 	const baselineDir = await resolveBaseline(config, baselineOption)
@@ -478,6 +482,7 @@ async function collect(
 			store: mode === 'snapshot' ? baselineDir : site.outDir,
 			...(mode === 'diff' ? { baseline: { dir: baselineDir, lookup, threshold } } : {}),
 			...(withAudit ? { audit: true } : {}),
+			...(stepTimeoutMs !== undefined ? { stepTimeoutMs } : {}),
 			chrome: options.chrome,
 			concurrency,
 			signal,

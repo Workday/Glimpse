@@ -154,7 +154,7 @@ export type HostMessage =
 	| { type: 'glimpse:reset-props'; requestId?: string }
 	| { type: 'glimpse:get-state'; requestId?: string }
 	| { type: 'glimpse:set-env'; env: Partial<CanvasEnv> }
-	| { type: 'glimpse:run-steps'; runId: string; steps: Step[] }
+	| { type: 'glimpse:run-steps'; runId: string; steps: Step[]; timeoutMs?: number }
 	| { type: 'glimpse:inspect'; requestId?: string }
 	| { type: 'glimpse:inspect-element'; selector: string; styles?: string[]; requestId?: string }
 	| { type: 'glimpse:snapshot-html'; requestId?: string }
@@ -285,6 +285,8 @@ const MAX_STRING = 10_000
 export const MAX_LINK_HREF = 2048
 export const MAX_STEP_TARGET = 500
 export const MAX_STEP_TEXT = MAX_STRING
+export const MIN_STEP_TIMEOUT_MS = 50
+export const MAX_STEP_TIMEOUT_MS = 15_000
 export const MAX_ERROR_LENGTH = MAX_STRING
 const MAX_TARGET = MAX_STEP_TARGET
 const MAX_LABEL = 200
@@ -700,10 +702,30 @@ export function decodeHostMessage(data: unknown): HostMessage | null {
 		}
 		case 'glimpse:run-steps': {
 			const { runId } = data
-			if (!hasExactKeys(data, ['type', 'runId', 'steps'])) return null
+			if (!hasExactKeys(data, ['type', 'runId', 'steps'], ['timeoutMs'])) return null
 			if (typeof runId !== 'string' || !RUN_ID.test(runId)) return null
+			const rawTimeout = data['timeoutMs']
+			let timeoutMs: number | undefined
+			if (rawTimeout !== undefined) {
+				if (
+					typeof rawTimeout !== 'number' ||
+					!Number.isInteger(rawTimeout) ||
+					rawTimeout < MIN_STEP_TIMEOUT_MS ||
+					rawTimeout > MAX_STEP_TIMEOUT_MS
+				) {
+					return null
+				}
+				timeoutMs = rawTimeout
+			}
 			const steps = decodeSteps(data['steps'])
-			return steps ? { type: 'glimpse:run-steps', runId, steps } : null
+			return steps
+				? {
+						type: 'glimpse:run-steps',
+						runId,
+						steps,
+						...(timeoutMs !== undefined ? { timeoutMs } : {}),
+					}
+				: null
 		}
 		default:
 			return null

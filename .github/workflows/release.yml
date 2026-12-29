@@ -23,7 +23,7 @@ jobs:
 
       - uses: oven-sh/setup-bun@v2
 
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
 
       - name: Verify tag matches package.json version
         run: |
@@ -43,6 +43,7 @@ jobs:
       - run: npm run test:browser -- --maxConcurrency=1
         env:
           GLIMPSE_CHROME_NO_SANDBOX: '1'
+          GLIMPSE_SKIP_SHELL_BUILD: '1'
           DBUS_SESSION_BUS_ADDRESS: ''
           XDG_CACHE_HOME: /tmp/glimpse-cache
       - run: npm run test:tear

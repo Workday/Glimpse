@@ -106,6 +106,32 @@ describe('decodeHostMessage (workbench extensions)', () => {
 				{ act: { ref: 'Region', action: 'setValue', args: ['EU'] } },
 			],
 		})
+		expect(
+			decodeHostMessage({
+				type: 'glimpse:run-steps',
+				runId: 'r-min',
+				steps: [{ click: 'Open' }],
+				timeoutMs: 50,
+			}),
+		).toEqual({
+			type: 'glimpse:run-steps',
+			runId: 'r-min',
+			steps: [{ click: 'Open' }],
+			timeoutMs: 50,
+		})
+		expect(
+			decodeHostMessage({
+				type: 'glimpse:run-steps',
+				runId: 'r-max',
+				steps: [{ click: 'Open' }],
+				timeoutMs: 15_000,
+			}),
+		).toEqual({
+			type: 'glimpse:run-steps',
+			runId: 'r-max',
+			steps: [{ click: 'Open' }],
+			timeoutMs: 15_000,
+		})
 	})
 
 	it.each([
@@ -115,6 +141,18 @@ describe('decodeHostMessage (workbench extensions)', () => {
 		['missing run ids', { type: 'glimpse:run-steps', steps: [{ click: 'a' }] }],
 		['bad run ids', { type: 'glimpse:run-steps', runId: 'a b', steps: [{ click: 'a' }] }],
 		['empty step lists', { type: 'glimpse:run-steps', runId: 'r', steps: [] }],
+		[
+			'step timeout below minimum',
+			{ type: 'glimpse:run-steps', runId: 'r', steps: [{ click: 'a' }], timeoutMs: 49 },
+		],
+		[
+			'step timeout above maximum',
+			{ type: 'glimpse:run-steps', runId: 'r', steps: [{ click: 'a' }], timeoutMs: 15_001 },
+		],
+		[
+			'non-integer step timeout',
+			{ type: 'glimpse:run-steps', runId: 'r', steps: [{ click: 'a' }], timeoutMs: 1500.5 },
+		],
 		['unknown step kinds', { type: 'glimpse:run-steps', runId: 'r', steps: [{ hover: 'a' }] }],
 		[
 			'multi-kind steps',
