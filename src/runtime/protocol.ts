@@ -59,6 +59,37 @@ export interface Inspection {
 	truncated: boolean
 }
 
+export const MAX_ELEMENT_SELECTOR = 500
+export const MAX_ELEMENT_STYLES = 40
+export const MAX_ELEMENT_CLASSES = 32
+export const MAX_ELEMENT_ATTRS = 24
+export const MAX_ELEMENT_TEXT = 200
+export const MAX_ELEMENT_STYLE_VALUE = 256
+
+export interface ElementRect {
+	x: number
+	y: number
+	width: number
+	height: number
+}
+
+export interface ElementInspection {
+	selector: string
+	found: boolean
+	matchCount: number
+	tag?: string
+	id?: string | null
+	classes?: string[]
+	text?: string
+	role?: string | null
+	name?: string
+	states?: string[]
+	focused?: boolean
+	rect?: ElementRect
+	styles?: Record<string, string>
+	attributes?: Record<string, string>
+}
+
 export const A11Y_IMPACTS = ['critical', 'serious', 'moderate', 'minor'] as const
 export type A11yImpact = (typeof A11Y_IMPACTS)[number]
 
@@ -124,6 +155,7 @@ export type HostMessage =
 	| { type: 'glimpse:set-env'; env: Partial<CanvasEnv> }
 	| { type: 'glimpse:run-steps'; runId: string; steps: Step[] }
 	| { type: 'glimpse:inspect'; requestId?: string }
+	| { type: 'glimpse:inspect-element'; selector: string; styles?: string[]; requestId?: string }
 	| { type: 'glimpse:snapshot-html'; requestId?: string }
 	| { type: 'glimpse:audit'; requestId?: string }
 	| { type: 'glimpse:highlight'; target: string[] | null }
@@ -170,6 +202,11 @@ export type CanvasMessage =
 			tainted: boolean
 	  }
 	| { type: 'glimpse:inspection'; inspection: Inspection; requestId: string | null }
+	| {
+			type: 'glimpse:element-inspection'
+			inspection: ElementInspection
+			requestId: string | null
+	  }
 	| {
 			type: 'glimpse:html-snapshot'
 			html: string
@@ -594,6 +631,35 @@ export function decodeHostMessage(data: unknown): HostMessage | null {
 			const props = decodeProps(data['props'])
 			return props ? { type: 'glimpse:set-props', props, ...requestField(requestId) } : null
 		}
+		case 'glimpse:inspect-element': {
+			const requestId = optionalRequestId(data)
+			if (!hasExactKeys(data, ['type', 'selector'], ['styles', 'requestId']) || requestId === null)
+				return null
+			const selector = data['selector']
+			if (
+				typeof selector !== 'string' ||
+				!selector.trim() ||
+				selector.length > MAX_ELEMENT_SELECTOR
+			)
+				return null
+			const rawStyles = data['styles']
+			let styles: string[] | undefined
+			if (rawStyles !== undefined) {
+				if (!Array.isArray(rawStyles) || rawStyles.length > MAX_ELEMENT_STYLES) return null
+				const checked: string[] = []
+				for (const item of rawStyles) {
+					if (typeof item !== 'string' || item.trim().length === 0 || item.length > 128) return null
+					checked.push(item.trim())
+				}
+				styles = checked
+			}
+			return {
+				type: 'glimpse:inspect-element',
+				selector: selector.trim(),
+				...(styles !== undefined ? { styles } : {}),
+				...requestField(requestId),
+			}
+		}
 		case 'glimpse:reset-props':
 		case 'glimpse:get-state':
 		case 'glimpse:inspect':
@@ -651,6 +717,136 @@ function decodeAxNode(value: unknown): AxNode | null {
 	if (!Array.isArray(states) || states.length > MAX_STATES) return null
 	if (!states.every(s => isString(s, 32))) return null
 	return { role, name, tag, depth, states: [...states] }
+}
+
+function decodeStringRecord(
+	value: unknown,
+	maxEntries: number,
+	maxKey: number,
+	maxValue: number,
+): Record<string, string> | null {
+	if (!isPlainObject(value)) return null
+	const entries = Object.entries(value)
+	if (entries.length > maxEntries) return null
+	const out: Record<string, string> = {}
+	for (const [k, v] of entries) {
+		if (k.length === 0 || k.length > maxKey || typeof v !== 'string' || v.length > maxValue)
+			return null
+		out[k] = v
+	}
+	return out
+}
+
+function decodeElementInspection(value: unknown): ElementInspection | null {
+	if (!isPlainObject(value)) return null
+	const { selector, found, matchCount } = value
+	if (
+		typeof selector !== 'string' ||
+		selector.length === 0 ||
+		selector.length > MAX_ELEMENT_SELECTOR ||
+		typeof found !== 'boolean' ||
+		typeof matchCount !== 'number' ||
+		!Number.isInteger(matchCount) ||
+		matchCount < 0
+	) {
+		return null
+	}
+	if (!found) {
+		if (!hasExactKeys(value, ['selector', 'found', 'matchCount'])) return null
+		return { selector, found: false, matchCount }
+	}
+	if (
+		!hasExactKeys(value, [
+			'selector',
+			'found',
+			'matchCount',
+			'tag',
+			'id',
+			'classes',
+			'text',
+			'role',
+			'name',
+			'states',
+			'focused',
+			'rect',
+			'styles',
+			'attributes',
+		])
+	) {
+		return null
+	}
+	const { tag, id, classes, text, role, name, states, focused, rect } = value
+	if (
+		typeof tag !== 'string' ||
+		tag.length === 0 ||
+		tag.length > 64 ||
+		(id !== null && (typeof id !== 'string' || id.length > 256)) ||
+		!Array.isArray(classes) ||
+		classes.length > MAX_ELEMENT_CLASSES ||
+		typeof text !== 'string' ||
+		text.length > MAX_ELEMENT_TEXT ||
+		(role !== null && (typeof role !== 'string' || role.length > 64)) ||
+		typeof name !== 'string' ||
+		name.length > 256 ||
+		!Array.isArray(states) ||
+		states.length > 32 ||
+		typeof focused !== 'boolean' ||
+		!isPlainObject(rect)
+	) {
+		return null
+	}
+	const decodedClasses: string[] = []
+	for (const c of classes) {
+		if (typeof c !== 'string' || c.length > 128) return null
+		decodedClasses.push(c)
+	}
+	const decodedStates: string[] = []
+	for (const s of states) {
+		if (typeof s !== 'string' || s.length > 64) return null
+		decodedStates.push(s)
+	}
+	const { x, y, width, height } = rect
+	if (
+		typeof x !== 'number' ||
+		!Number.isFinite(x) ||
+		typeof y !== 'number' ||
+		!Number.isFinite(y) ||
+		typeof width !== 'number' ||
+		!Number.isFinite(width) ||
+		typeof height !== 'number' ||
+		!Number.isFinite(height)
+	) {
+		return null
+	}
+	const styles = decodeStringRecord(
+		value['styles'],
+		MAX_ELEMENT_STYLES,
+		128,
+		MAX_ELEMENT_STYLE_VALUE,
+	)
+	const attributes = decodeStringRecord(
+		value['attributes'],
+		MAX_ELEMENT_ATTRS,
+		128,
+		MAX_ELEMENT_STYLE_VALUE,
+	)
+	if (!styles || !attributes) return null
+	return {
+		selector,
+		found: true,
+		matchCount,
+		tag,
+		id,
+		classes: decodedClasses,
+		text,
+		role,
+		name,
+		states: decodedStates,
+		focused,
+		rect: { x, y, width, height },
+		styles,
+		attributes,
+	}
 }
 
 export function decodeInspection(value: unknown): Inspection | null {
@@ -881,6 +1077,13 @@ export function decodeCanvasMessage(data: unknown): CanvasMessage | null {
 			if (requestId !== null && !isRequestId(requestId)) return null
 			const inspection = decodeInspection(data['inspection'])
 			return inspection ? { type: 'glimpse:inspection', inspection, requestId } : null
+		}
+		case 'glimpse:element-inspection': {
+			const { requestId } = data
+			if (!hasExactKeys(data, ['type', 'inspection', 'requestId'])) return null
+			if (requestId !== null && !isRequestId(requestId)) return null
+			const inspection = decodeElementInspection(data['inspection'])
+			return inspection ? { type: 'glimpse:element-inspection', inspection, requestId } : null
 		}
 		case 'glimpse:html-snapshot': {
 			const { html, css, width, height, truncated, requestId } = data

@@ -11,7 +11,13 @@ export function createPreviewActions(
 	fetchCss: (relPath: string) => Promise<string>,
 ): Pick<
 	Ctx,
-	'runState' | 'resetInteraction' | 'inspectAx' | 'previewHtml' | 'getSourceCss' | 'listTokens'
+	| 'runState'
+	| 'resetInteraction'
+	| 'inspectAx'
+	| 'inspectElement'
+	| 'previewHtml'
+	| 'getSourceCss'
+	| 'listTokens'
 > {
 	const { specimens, bridge, store, data } = ctx
 	const variantCssCache = new Map<string, Promise<string>>()
@@ -158,6 +164,13 @@ export function createPreviewActions(
 				ctx.emit('inspection')
 			}
 			return result
+		},
+		async inspectElement(example, selector, styles) {
+			const specimen = example ? specimens.get(example) : ctx.active()
+			if (!specimen?.iframe) throw new Error('No live example is active')
+			await specimen.ready()
+			if (!specimen.iframe) throw new Error('Preview is not mounted')
+			return bridge.inspectElement(specimen.iframe, selector, styles)
 		},
 		async previewHtml(example, previewOptions = {}) {
 			const specimen = example ? specimens.get(example) : ctx.active()

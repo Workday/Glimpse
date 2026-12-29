@@ -1,6 +1,6 @@
 import type { MountContext, PreviewModule, Renderer } from '../renderers/contract.js'
 import { ROOT_ATTRIBUTE, applyEnv, watchShadowEnv } from './env.js'
-import { INTERNAL_ATTRIBUTE, hidesSelf, inspect, nameOf } from './inspect.js'
+import { INTERNAL_ATTRIBUTE, hidesSelf, inspect, inspectElement, nameOf } from './inspect.js'
 import { type AgentBridge, abortable, runStep } from './interact.js'
 import {
 	type A11yReport,
@@ -739,6 +739,13 @@ export function createCanvas(options: CanvasOptions): Canvas {
 					return
 				case 'glimpse:inspect':
 					post({ type: 'glimpse:inspection', inspection: inspect(scope), requestId })
+					return
+				case 'glimpse:inspect-element':
+					post({
+						type: 'glimpse:element-inspection',
+						inspection: inspectElement(scope, message.selector, message.styles),
+						requestId,
+					})
 					return
 				case 'glimpse:snapshot-html': {
 					const snap = captureHtmlSnapshot(root, doc)

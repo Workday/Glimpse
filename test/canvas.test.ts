@@ -1752,4 +1752,109 @@ describe('ephemeral variant hot-swap', () => {
 			root.remove()
 		}
 	})
+
+	it('inspects matching light and shadow DOM elements via glimpse:inspect-element', async () => {
+		const host = new HostRecorder()
+		const { canvas: c, root } = start(host)
+		await c.mount(ID)
+		const shadowHost = document.createElement('div')
+		const shadow = shadowHost.attachShadow({ mode: 'open' })
+		const shadowBtn = document.createElement('button')
+		shadowBtn.className = 'shadow-cta'
+		shadowBtn.setAttribute('aria-label', 'Shadow Action')
+		shadowBtn.textContent = 'Shadow'
+		shadow.append(shadowBtn)
+		const secret = document.createElement('input')
+		secret.type = 'password'
+		secret.setAttribute('value', 'top-secret')
+		secret.className = 'pw-field'
+		const internal = document.createElement('div')
+		internal.setAttribute('data-glimpse-internal', '')
+		internal.className = 'internal-only'
+		root.append(shadowHost, secret, internal)
+		try {
+			const hitMsg = host.next('glimpse:element-inspection')
+			host.send({
+				type: 'glimpse:inspect-element',
+				selector: 'button',
+				styles: ['display', 'cursor'],
+				requestId: 'el-1',
+			})
+			expect(await hitMsg).toMatchObject({
+				type: 'glimpse:element-inspection',
+				requestId: 'el-1',
+				inspection: {
+					selector: 'button',
+					found: true,
+					tag: 'button',
+					role: 'button',
+					matchCount: 2,
+				},
+			})
+
+			const shadowMsg = host.next('glimpse:element-inspection')
+			host.send({
+				type: 'glimpse:inspect-element',
+				selector: '.shadow-cta',
+				requestId: 'el-2',
+			})
+			expect(await shadowMsg).toMatchObject({
+				type: 'glimpse:element-inspection',
+				requestId: 'el-2',
+				inspection: {
+					found: true,
+					matchCount: 1,
+					tag: 'button',
+					classes: ['shadow-cta'],
+					name: 'Shadow Action',
+				},
+			})
+
+			const pwMsg = host.next('glimpse:element-inspection')
+			host.send({
+				type: 'glimpse:inspect-element',
+				selector: '.pw-field',
+				requestId: 'el-3',
+			})
+			const pwRes = expectElementInspectionMessage(await pwMsg)
+			expect(pwRes).toMatchObject({
+				type: 'glimpse:element-inspection',
+				requestId: 'el-3',
+				inspection: { found: true, tag: 'input' },
+			})
+			expect(pwRes.inspection.attributes?.['value']).toBeUndefined()
+
+			const internalMsg = host.next('glimpse:element-inspection')
+			host.send({
+				type: 'glimpse:inspect-element',
+				selector: '.internal-only',
+				requestId: 'el-4',
+			})
+			expect(await internalMsg).toEqual({
+				type: 'glimpse:element-inspection',
+				requestId: 'el-4',
+				inspection: { selector: '.internal-only', found: false, matchCount: 0 },
+			})
+
+			const invalidMsg = host.next('glimpse:error')
+			host.send({
+				type: 'glimpse:inspect-element',
+				selector: '[invalid',
+				requestId: 'el-5',
+			})
+			const invalidRes = await invalidMsg
+			expect(invalidRes.type).toBe('glimpse:error')
+			expect(invalidRes).toMatchObject({ requestId: 'el-5' })
+			expect(JSON.stringify(invalidRes)).toContain('Invalid CSS selector')
+		} finally {
+			await c.dispose()
+		}
+	})
 })
+
+function expectElementInspectionMessage(msg: CanvasMessage) {
+	if (msg.type !== 'glimpse:element-inspection') {
+		throw new Error(`Expected glimpse:element-inspection, got ${msg.type}`)
+	}
+	return msg
+}

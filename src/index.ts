@@ -94,6 +94,8 @@ export type {
 	A11yReport,
 	A11yViolation,
 	CanvasMessage,
+	ElementInspection,
+	ElementRect,
 	HostMessage,
 	PropValue,
 	PropsPayload,

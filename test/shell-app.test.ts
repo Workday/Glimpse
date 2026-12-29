@@ -443,6 +443,28 @@ function respondLikeCanvas(win: ReturnType<typeof fakeWindow>): FakeCanvas {
 				case 'glimpse:inspect':
 					fromCanvas(win, { type: 'glimpse:inspection', inspection, requestId })
 					return
+				case 'glimpse:inspect-element':
+					fromCanvas(win, {
+						type: 'glimpse:element-inspection',
+						inspection: {
+							selector: m.selector,
+							found: true,
+							matchCount: 1,
+							tag: 'button',
+							id: null,
+							classes: ['primary'],
+							text: String(canvas.props['label'] ?? 'Press me'),
+							role: 'button',
+							name: String(canvas.props['label'] ?? 'Press me'),
+							states: [],
+							focused: false,
+							rect: { x: 0, y: 0, width: 120, height: 36 },
+							styles: { display: 'inline-flex' },
+							attributes: { type: 'button' },
+						},
+						requestId,
+					})
+					return
 				case 'glimpse:snapshot-html':
 					fromCanvas(win, {
 						type: 'glimpse:html-snapshot',
@@ -1934,6 +1956,7 @@ describe('workbench shell', () => {
 			'glimpse_set_env',
 			'glimpse_run_state',
 			'glimpse_inspect_ax',
+			'glimpse_inspect_element',
 			'glimpse_get_preview_html',
 			'glimpse_audit_a11y',
 			'glimpse_edit_example',

@@ -2,6 +2,7 @@ import type { Control } from '../controls.js'
 import type {
 	A11yReport,
 	CanvasEnv,
+	ElementInspection,
 	Inspection,
 	PropsPayload,
 	TokenList,
@@ -180,6 +181,11 @@ export interface Ctx {
 	interaction: InteractionRun | null
 	inspection: Inspection | null
 	inspectAx(example?: string): Promise<Inspection>
+	inspectElement(
+		example: string | undefined,
+		selector: string,
+		styles?: string[],
+	): Promise<ElementInspection>
 	previewHtml(example?: string, options?: { includeDocument?: boolean }): Promise<PreviewHtmlResult>
 	getSourceCss(example: string, framework?: string): Promise<SourceCssResult>
 	listTokens(options?: { query?: string; example?: string; limit?: number }): Promise<TokenList>

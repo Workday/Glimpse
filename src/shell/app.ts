@@ -480,6 +480,8 @@ export function createApp(options: AppOptions): App {
 		interaction: null,
 		inspection: null,
 		inspectAx: example => preview.inspectAx(example),
+		inspectElement: (example, selector, styles) =>
+			preview.inspectElement(example, selector, styles),
 		previewHtml: (example, previewOptions) => preview.previewHtml(example, previewOptions),
 		getSourceCss: (example, framework) => preview.getSourceCss(example, framework),
 		listTokens: tokenOptions => preview.listTokens(tokenOptions),

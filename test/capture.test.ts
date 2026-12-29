@@ -2,6 +2,7 @@ import { createSocket } from 'node:dgram'
 import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
 import { type TestContext, describe, expect, it, vi } from 'vitest'
 import { A11Y_REPORT_FILE, audit, decodeAuditReport } from '../src/audit.js'
 import { build } from '../src/build.js'
@@ -1482,4 +1483,152 @@ export default function Beta() {
 			incAuditTraffic.restore()
 		}
 	}, 120_000)
+
+	it('drives live components end-to-end over stdio via glimpse mcp including navigation and glimpse_inspect_element', async () => {
+		const root = await createProject(BUTTON_PROJECT)
+		const harness = createMcpCliHarness(root, options.chrome)
+
+		try {
+			harness.send({
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'initialize',
+				params: { protocolVersion: '2025-03-26', capabilities: {} },
+			})
+			const initResp = await harness.nextResponse(1)
+			expect(initResp).toMatchObject({
+				id: 1,
+				result: { serverInfo: { name: 'glimpse' } },
+			})
+
+			harness.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+			harness.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+			const toolsResp = await harness.nextResponse(2)
+			const toolNames = extractMcpToolNames(toolsResp)
+			expect(toolNames).toContain('glimpse_list_components')
+			expect(toolNames).toContain('glimpse_inspect_element')
+
+			harness.send({
+				jsonrpc: '2.0',
+				id: 3,
+				method: 'tools/call',
+				params: { name: 'glimpse_open_example', arguments: { example: BUTTON } },
+			})
+			expect(await harness.nextResponse(3)).toMatchObject({
+				id: 3,
+				result: { isError: false },
+			})
+
+			harness.send({
+				jsonrpc: '2.0',
+				id: 4,
+				method: 'tools/call',
+				params: {
+					name: 'glimpse_inspect_element',
+					arguments: { example: BUTTON, selector: 'button', styles: ['display'] },
+				},
+			})
+			const inspectResp = await harness.nextResponse(4)
+			expect(inspectResp).toMatchObject({ id: 4, result: { isError: false } })
+			expect(extractMcpCallJson(inspectResp)).toMatchObject({
+				example: BUTTON,
+				selector: 'button',
+				found: true,
+				tag: 'button',
+				role: 'button',
+			})
+		} finally {
+			expect(await harness.stop()).toBe(0)
+		}
+	}, 90_000)
 })
+
+function createMcpCliHarness(cwd: string, chromePath: string) {
+	const stdin = new PassThrough()
+	const lines: string[] = []
+	let partial = ''
+	const waiters: (() => void)[] = []
+	const controller = new AbortController()
+	const cliPromise = runCli(['mcp', '--chrome', chromePath], {
+		cwd,
+		stdin,
+		signal: controller.signal,
+		stdout: text => {
+			partial += text
+			let idx = partial.indexOf('\n')
+			while (idx !== -1) {
+				const line = partial.slice(0, idx).trim()
+				partial = partial.slice(idx + 1)
+				if (line) lines.push(line)
+				idx = partial.indexOf('\n')
+			}
+			for (const w of waiters) w()
+		},
+		stderr: () => {},
+	})
+	return {
+		send(payload: Record<string, unknown>) {
+			stdin.write(`${JSON.stringify(payload)}\n`)
+		},
+		async nextResponse(count: number): Promise<unknown> {
+			await new Promise<void>((resolve, reject) => {
+				if (lines.length >= count) {
+					resolve()
+					return
+				}
+				const timer = setTimeout(
+					() =>
+						reject(new Error(`Timed out waiting for ${count} MCP responses (got ${lines.length})`)),
+					45_000,
+				)
+				waiters.push(() => {
+					if (lines.length >= count) {
+						clearTimeout(timer)
+						resolve()
+					}
+				})
+			})
+			return JSON.parse(must(lines[count - 1])) as unknown
+		},
+		async stop(): Promise<number> {
+			stdin.end()
+			controller.abort()
+			return cliPromise
+		},
+	}
+}
+
+function extractMcpToolNames(resp: unknown): string[] {
+	if (typeof resp !== 'object' || resp === null || !('result' in resp)) return []
+	const res = resp.result
+	if (typeof res !== 'object' || res === null || !('tools' in res) || !Array.isArray(res.tools))
+		return []
+	const names: string[] = []
+	for (const raw of res.tools) {
+		const item: unknown = raw
+		if (
+			typeof item === 'object' &&
+			item !== null &&
+			'name' in item &&
+			typeof item.name === 'string'
+		)
+			names.push(item.name)
+	}
+	return names
+}
+
+function extractMcpCallJson(resp: unknown): unknown {
+	if (typeof resp !== 'object' || resp === null || !('result' in resp)) return null
+	const res = resp.result
+	if (typeof res !== 'object' || res === null || !('content' in res) || !Array.isArray(res.content))
+		return null
+	const first: unknown = res.content[0]
+	if (
+		typeof first !== 'object' ||
+		first === null ||
+		!('text' in first) ||
+		typeof first.text !== 'string'
+	)
+		return null
+	return JSON.parse(first.text) as unknown
+}
