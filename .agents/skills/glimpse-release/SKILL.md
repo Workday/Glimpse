@@ -38,6 +38,8 @@ humans.
 2. **Exact symbols & contracts:** name exact CLI flags, config keys, fence keys, MCP tool names,
    input/output shapes, limits, defaults, error conditions, and behavioral guarantees.
 3. **Strict notation (must match the file header legend):**
+   - Always backtick bullet sigils (`` - `+` ``, `` - `~` ``, `` - `!` ``, `` - `-` ``) so
+     Markdown/Prettier never rewrites `+` or `-` as nested list markers.
    - `+` added | `~` changed | `!` fixed | `-` removed | `->` effect/output | `a|b`
      union/alternation | `k?` optional | `;` clause separator (never overload `|` as a separator!).
 4. **Required release header (prepend right below the legend, newest first):**
@@ -66,13 +68,13 @@ humans.
 breaking:no; migrate:none; baselines:valid; deps:[rolldown]
 
 - **cli**
-  - - `glimpse audit --json-out <file>`: writes audit JSON to custom path (default
-      `<outDir>/glimpse-a11y.json`).
+  - `+` `glimpse audit --json-out <file>`: writes audit JSON to custom path (default
+    `<outDir>/glimpse-a11y.json`).
 - **config** (`glimpse.config.{ts,mts,mjs,js}`)
-  - ~ `a11y.tags`: accepts custom axe tag strings (max 32 entries; throws on empty string at config
-    load).
+  - `~` `a11y.tags`: accepts custom axe tag strings (max 32 entries; throws on empty string at
+    config load).
 - **build/ci**
-  - ! `build`: skips writing `.map` files when `dev:false`.
+  - `!` `build`: skips writing `.map` files when `dev:false`.
 ```
 
 ## 3. Prepare the Release PR (`chore/release-X.Y.Z`)
