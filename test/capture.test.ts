@@ -1644,6 +1644,38 @@ states:
 			mode: 'sigterm',
 		})
 		expect([0, 130]).toContain(sigtermResult.code)
+
+		// 3. Failed session setup (--url unreachable) + EOF returns a JSON-RPC error and exits 0 (never exit 13)
+		const badUrlResult = await runSpawnedMcp(
+			cliBin,
+			['mcp', '--url', 'http://127.0.0.1:9/', '--chrome', options.chrome],
+			root,
+			{ mode: 'immediate-eof' },
+		)
+		expect(badUrlResult.code).toBe(0)
+		expect(badUrlResult.stderr).not.toContain('Unsettled top-level await')
+		expect(badUrlResult.stdout).toContain('"error"')
+
+		// 4. Isolated cache dirs + config file + two concurrent MCP servers produce no rebuild loop
+		const cfgRoot = await createProject({
+			...BUTTON_PROJECT,
+			'glimpse.config.mjs':
+				"const c = {}; c.self = c; console.log('boot', c); export default { title: 'Cfg' }\n",
+		})
+		const [srvA, srvB] = await Promise.all([
+			runSpawnedMcp(cliBin, ['mcp', '--chrome', options.chrome], cfgRoot, {
+				mode: 'edit-and-settle',
+				editFile: path.join(cfgRoot, 'docs/examples/Basic.tsx'),
+				editContent: REACT_BUTTON.replace("label = 'Press me'", "label = 'Updated'"),
+			}),
+			runSpawnedMcp(cliBin, ['mcp', '--chrome', options.chrome], cfgRoot, {
+				mode: 'wait-and-eof',
+			}),
+		])
+		expect(srvA.code).toBe(0)
+		expect(srvB.code).toBe(0)
+		expect(countRebuilds(srvA.stderr)).toBeLessThanOrEqual(3)
+		expect(countRebuilds(srvB.stderr)).toBeLessThanOrEqual(3)
 	}, 90_000)
 })
 
@@ -1786,12 +1818,20 @@ async function startStaticFixture(
 	}
 }
 
+function countRebuilds(stderr: string): number {
+	return (stderr.match(/dev: rebuilt/g) ?? []).length
+}
+
 async function runSpawnedMcp(
 	cliBin: string,
 	args: string[],
 	cwd: string,
-	opts: { mode: 'eof' | 'sigterm' },
-): Promise<{ code: number | null; stderr: string }> {
+	opts: {
+		mode: 'eof' | 'sigterm' | 'immediate-eof' | 'edit-and-settle' | 'wait-and-eof'
+		editFile?: string
+		editContent?: string
+	},
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(process.execPath, [cliBin, ...args], {
 			cwd,
@@ -1803,7 +1843,7 @@ async function runSpawnedMcp(
 		const timer = setTimeout(() => {
 			child.kill('SIGKILL')
 			reject(new Error(`Spawned glimpse mcp (${opts.mode}) timed out\nstderr: ${stderr}`))
-		}, 30_000)
+		}, 40_000)
 		child.stderr.on('data', (chunk: Buffer) => {
 			stderr += chunk.toString('utf8')
 		})
@@ -1813,7 +1853,15 @@ async function runSpawnedMcp(
 			if (!triggered && lineCount >= 2) {
 				triggered = true
 				if (opts.mode === 'eof') child.stdin.end()
-				else child.kill('SIGTERM')
+				else if (opts.mode === 'sigterm') child.kill('SIGTERM')
+				else if (opts.mode === 'edit-and-settle') {
+					void (async () => {
+						if (opts.editFile && opts.editContent) await writeFile(opts.editFile, opts.editContent)
+						setTimeout(() => child.stdin.end(), 1_500)
+					})()
+				} else if (opts.mode === 'wait-and-eof') {
+					setTimeout(() => child.stdin.end(), 1_500)
+				}
 			}
 		})
 		child.on('error', error => {
@@ -1822,11 +1870,12 @@ async function runSpawnedMcp(
 		})
 		child.on('exit', code => {
 			clearTimeout(timer)
-			resolve({ code, stderr })
+			resolve({ code, stdout, stderr })
 		})
 		child.stdin.write(
 			`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } })}\n`,
 		)
 		child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })}\n`)
+		if (opts.mode === 'immediate-eof') child.stdin.end()
 	})
 }

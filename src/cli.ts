@@ -5,7 +5,7 @@ import { isIP } from 'node:net'
 import path from 'node:path'
 import { type Readable, Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { format, parseArgs } from 'node:util'
 import {
 	A11Y_REPORT_FILE,
 	A11Y_SARIF_FILE,
@@ -366,13 +366,16 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 			const origLog = console.log
 			const origInfo = console.info
 			const origDebug = console.debug
+			const origDir = console.dir
 			const toStderr = (...args: unknown[]) => {
-				const text = args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')
-				io.stderr(`${sanitizeMessage(text)}\n`)
+				io.stderr(`${sanitizeMessage(format(...args))}\n`)
 			}
 			console.log = toStderr
 			console.info = toStderr
 			console.debug = toStderr
+			console.dir = (item: unknown) => {
+				io.stderr(`${sanitizeMessage(format(item))}\n`)
+			}
 			try {
 				const mcpConfig =
 					mcpUrl === undefined
@@ -415,6 +418,7 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 				console.log = origLog
 				console.info = origInfo
 				console.debug = origDebug
+				console.dir = origDir
 				io.signal?.removeEventListener('abort', forwardAbort)
 				if (usesProcessStdout) process.stdout.off('error', onStdoutError)
 			}

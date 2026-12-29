@@ -17,12 +17,11 @@ const GLIMPSE_READY_TIMEOUT_MS = 15_000
 const NAVIGATION_SETTLE_TIMEOUT_MS = 15_000
 const TOOL_CALL_TIMEOUT_MS = 60_000
 const POLL_INTERVAL_MS = 50
-const MAX_BATCH_NAVIGATIONS = 5
 const DEFAULT_VIEWPORT = { width: 1280, height: 900, deviceScaleFactor: 1, mobile: false }
 const DESTRUCTIVE_TOOLS = new Set(['glimpse_accept_baseline'])
 
 const MCP_INSTRUCTIONS =
-	'Call glimpse_list_components({ detail: "full" }) (or pass a query) to discover example IDs, framework variants, and declared interaction states in one step. Call glimpse_open_example to activate an example and framework (the MCP bridge automatically waits for navigation to finish). Use glimpse_inspect_element, glimpse_inspect_ax, glimpse_set_controls, glimpse_set_env, glimpse_run_state, glimpse_edit_example, and glimpse_audit_a11y to inspect and verify live UI.'
+	'Call glimpse_list_components({ detail: "full" }) (or pass a query) to discover example IDs (examples[].id, distinct from component doc ids), framework variants, and declared interaction states in one step. Pass examples[].id to glimpse_open_example (the MCP bridge automatically waits for navigation and mounts the requested framework). Chain multi-step flows with glimpse_batch({ steps: [{ tool, args }] }), and use glimpse_inspect_element, glimpse_inspect_ax, glimpse_set_controls, glimpse_set_env, glimpse_run_state, glimpse_edit_example, and glimpse_audit_a11y to inspect and verify live UI.'
 
 export interface McpToolAnnotations {
 	readOnlyHint?: boolean
@@ -436,7 +435,6 @@ export function createBrowserMcpBackend(options: BrowserMcpBackendOptions): McpB
 		const continueOnError = args['continueOnError'] === true
 		const combinedResults: unknown[] = []
 		let offset = 0
-		let navigations = 0
 
 		while (offset < rawSteps.length) {
 			const remaining = rawSteps.slice(offset)
@@ -454,16 +452,22 @@ export function createBrowserMcpBackend(options: BrowserMcpBackendOptions): McpB
 				)
 			} catch (error) {
 				if (isNavigationDestroyError(error)) {
-					await waitForPageNavigation(active.cdp, active.sessionId, navMarker)
-					combinedResults.push({
-						index: offset,
-						tool: isObject(remaining[0]) ? remaining[0]['tool'] : 'unknown',
-						ok: true,
-						result: { navigating: false, navigated: true },
-					})
-					offset++
-					if (++navigations > MAX_BATCH_NAVIGATIONS) break
-					continue
+					const firstStep = isObject(remaining[0]) ? remaining[0] : null
+					const firstTool = typeof firstStep?.['tool'] === 'string' ? firstStep['tool'] : null
+					if (firstTool === 'glimpse_open_doc' || firstTool === 'glimpse_open_example') {
+						await waitForPageNavigation(active.cdp, active.sessionId, navMarker)
+						combinedResults.push({
+							index: offset,
+							tool: firstTool,
+							ok: true,
+							result: { navigating: false, navigated: true },
+						})
+						offset++
+						continue
+					}
+					return {
+						error: 'Page navigated or reloaded while running glimpse_batch; retry the batch',
+					}
 				}
 				throw error
 			}
@@ -488,7 +492,6 @@ export function createBrowserMcpBackend(options: BrowserMcpBackendOptions): McpB
 			if (hasNavigatingBatchStep(raw)) {
 				await waitForPageNavigation(active.cdp, active.sessionId, navMarker)
 				offset += Math.max(1, stepped)
-				if (++navigations > MAX_BATCH_NAVIGATIONS) break
 				continue
 			}
 			break
@@ -496,7 +499,9 @@ export function createBrowserMcpBackend(options: BrowserMcpBackendOptions): McpB
 
 		return {
 			result: {
-				ok: combinedResults.every(step => isObject(step) && step['ok'] === true),
+				ok:
+					combinedResults.length === rawSteps.length &&
+					combinedResults.every(step => isObject(step) && step['ok'] === true),
 				completed: combinedResults.length,
 				total: rawSteps.length,
 				results: combinedResults,
@@ -741,6 +746,8 @@ export async function serveMcpStdio(options: ServeMcpOptions): Promise<void> {
 		enqueue(() => handleRequest(parsed))
 	}
 
+	// Keep the event loop alive while queued work and unref'd Chrome shutdown timers finish.
+	const keepAlive = setInterval(() => {}, 1_000)
 	try {
 		await new Promise<void>(resolve => {
 			const decoder = new StringDecoder('utf8')
@@ -813,8 +820,6 @@ export async function serveMcpStdio(options: ServeMcpOptions): Promise<void> {
 		})
 		await queue
 	} finally {
-		// Keep the event loop alive while backend.close() finishes unref'd Chrome shutdown timers.
-		const keepAlive = setInterval(() => {}, 1_000)
 		try {
 			await backend.close()
 		} finally {

@@ -1,6 +1,6 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { ResolvedConfig } from './config.js'
+import { CACHE_DIR, type ResolvedConfig } from './config.js'
 import { GlimpseError, throwIfAborted } from './errors.js'
 import { isWithin, toPosix } from './paths.js'
 import { CODE_ONLY_FRAMEWORKS, type ResolvedRenderer } from './renderers/index.js'
@@ -21,7 +21,7 @@ async function walk(
 	signal: AbortSignal | undefined,
 	keep: (rel: string, name: string) => boolean,
 ): Promise<string[]> {
-	const skipDirs = new Set([config.outDir, config.cacheDir])
+	const skipDirs = new Set([config.outDir, config.cacheDir, path.join(config.root, CACHE_DIR)])
 	const found: string[] = []
 	const stack: [string, number][] = [[start, 0]]
 	while (stack.length > 0) {

@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { STAGING_PREFIX, buildWithProject } from './build.js'
 import { type DevExternals, compileEphemeralVariant } from './bundle.js'
 import { sha256 } from './cache.js'
-import { type ResolvedConfig, loadConfig } from './config.js'
+import { CACHE_DIR, type ResolvedConfig, loadConfig } from './config.js'
 import type { Control } from './controls.js'
 import { DIFF_FILE, diffEntryId, parseDiffEntryId } from './diff-report.js'
 import { GlimpseError, abortError, sanitizeMessage, throwIfAborted } from './errors.js'
@@ -413,7 +413,12 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
 	const { signal, log = () => {} } = options
 	throwIfAborted(signal)
 	const siteDir = path.join(options.config.cacheDir, 'dev', 'site')
-	const devConfig = (c: ResolvedConfig): ResolvedConfig => ({ ...c, outDir: siteDir, basePath: '' })
+	const devConfig = (c: ResolvedConfig): ResolvedConfig => ({
+		...c,
+		cacheDir: options.config.cacheDir,
+		outDir: siteDir,
+		basePath: '',
+	})
 	let config = devConfig(options.config)
 	const explicitConfig = options.configFile ?? options.config.explicitConfigFile
 	const loadDisk = () =>
@@ -608,10 +613,12 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
 	}
 
 	const baselineDir = path.resolve(config.root, options.baseline ?? DEFAULT_BASELINE)
+	const rootCacheDir = path.join(config.root, CACHE_DIR)
 	const watchers = new Map<string, FSWatcher>()
 	let timer: NodeJS.Timeout | undefined
 	const skip = (file: string) =>
 		isWithin(config.cacheDir, file) ||
+		isWithin(rootCacheDir, file) ||
 		isWithin(options.config.outDir, file) ||
 		isWithin(baselineDir, file) ||
 		file.split(path.sep).some(segment => segment.startsWith(STAGING_PREFIX))
