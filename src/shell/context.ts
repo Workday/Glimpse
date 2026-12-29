@@ -170,7 +170,7 @@ export interface Ctx {
 	enterFocus(example: string): void
 	pendingActive: PendingActive | null
 	commitPendingActive(): void
-	openDrawer(tab: DrawerTab, opener?: HTMLElement): void
+	openDrawer(tab: DrawerTab, opener?: HTMLElement, options?: { focus?: boolean }): void
 	closeDrawer(): void
 	toggleDrawer(opener?: HTMLElement): void
 	exitDiff(): void

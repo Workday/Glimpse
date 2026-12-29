@@ -348,17 +348,25 @@ export function createApp(options: AppOptions): App {
 			if (!pending) return
 			ctx.setActive(pending.example, { hash: false })
 		},
-		openDrawer(tab, opener) {
+		openDrawer(tab, opener, drawerOptions) {
 			const state = store.get()
 			if (!(state.focus ? focusTabs(ctx) : availableTabs).some(t => t.id === tab)) return
 			if (!state.focus) {
 				lastTab = tab
 				if (tab !== 'diff') lastDocsTab = tab
 			}
+			const prevActive = document.activeElement
+			const wasInDrawer = prevActive instanceof Node && drawer.contains(prevActive)
 			if (!state.drawer || opener) {
 				drawerOpener =
 					opener ??
-					(document.activeElement instanceof HTMLButtonElement ? document.activeElement : null)
+					(prevActive instanceof HTMLElement &&
+					prevActive !== document.body &&
+					prevActive !== document.documentElement &&
+					!(prevActive instanceof HTMLIFrameElement) &&
+					!drawer.contains(prevActive)
+						? prevActive
+						: null)
 			}
 			if (tab === 'diff') {
 				if (state.stage !== 'diff') {
@@ -387,7 +395,13 @@ export function createApp(options: AppOptions): App {
 				tablist !== null &&
 				document.activeElement instanceof Node &&
 				tablist.contains(document.activeElement)
-			if (!state.focus && isNarrow() && !inTablist) focusDrawer(tab)
+			const lostDrawerFocus =
+				wasInDrawer &&
+				(!prevActive.isConnected ||
+					(prevActive instanceof HTMLElement && prevActive.closest('[hidden]') !== null))
+			const shouldFocus = drawerOptions?.focus !== false
+			if (shouldFocus || lostDrawerFocus || (!state.focus && isNarrow() && !inTablist))
+				focusDrawer(tab)
 		},
 		toggleDrawer(opener) {
 			if (store.get().drawer) ctx.closeDrawer()
@@ -399,26 +413,34 @@ export function createApp(options: AppOptions): App {
 		closeDrawer() {
 			const state = store.get()
 			if (!state.drawer) return
+			const wasInDrawer =
+				document.activeElement instanceof Node && drawer.contains(document.activeElement)
+			const opener = drawerOpener
+			drawerOpener = null
 			if (state.focus) {
 				lastFocusTab = state.drawer
 				store.set({ drawer: null, stage: 'docs' })
-				if (drawer.contains(document.activeElement))
-					drawer.querySelector<HTMLElement>('.focus-collapse')?.focus()
+				if (wasInDrawer) {
+					const target =
+						opener?.isConnected && !opener.closest('[hidden], [inert], .drawer') ? opener : null
+					focusFirst(target, drawer.querySelector<HTMLElement>('.focus-collapse'))
+				}
 				return
 			}
-			const wasInDrawer =
-				document.activeElement instanceof Node && drawer.contains(document.activeElement)
 			store.set({ drawer: null, ...layoutNav(state, null) })
-			const opener = drawerOpener
-			drawerOpener = null
 			if (isNarrow() || wasInDrawer || state.stage === 'diff') {
+				syncDocLayout()
 				const fallback =
 					isNarrow() && state.stage === 'diff'
 						? diffView.querySelector<HTMLElement>('[data-diff-list]')
 						: null
 				const target =
-					opener?.isConnected && !opener.closest('[hidden], [inert], .drawer') ? opener : fallback
-				;(target ?? dock.querySelector<HTMLElement>('.dock-primary'))?.focus()
+					opener?.isConnected &&
+					!opener.closest('[hidden], [inert], .drawer') &&
+					!(opener.closest('.nav-panel') && !store.get().nav)
+						? opener
+						: null
+				focusFirst(target, fallback, dock.querySelector<HTMLElement>('.dock-primary'))
 			}
 		},
 		exitDiff() {
@@ -466,7 +488,7 @@ export function createApp(options: AppOptions): App {
 				ctx.setActive(example, { scroll: true, hash: true })
 				const mounted = await specimen.open(framework)
 				if (stateName && ctx.active() === specimen) {
-					ctx.openDrawer('interactions')
+					ctx.openDrawer('interactions', undefined, { focus: false })
 					await ctx.runState(example, stateName)
 				}
 				return { example, framework: mounted, navigating: false }
@@ -1023,14 +1045,18 @@ export function createApp(options: AppOptions): App {
 		}),
 	)
 	const focusDrawer = (tab: DrawerTab) => {
+		const tabButton = drawer.querySelector<HTMLElement>(`ui-tabs-tab[value="${tab}"] button`)
+		const closeFallback = store.get().focus
+			? drawer.querySelector<HTMLElement>('.focus-collapse')
+			: drawer.querySelector<HTMLElement>('button[aria-label="Close workbench"]')
 		const target =
 			tab === 'diff'
 				? (drawer.querySelector<HTMLElement>('.diff-item[aria-current="true"]') ??
 					drawer.querySelector<HTMLElement>('.diff-item') ??
-					drawer.querySelector<HTMLElement>('button[aria-label="Close workbench"]') ??
+					tabButton ??
+					closeFallback ??
 					drawer.querySelector<HTMLElement>('button'))
-				: (drawer.querySelector<HTMLElement>(`ui-tabs-tab[value="${tab}"] button`) ??
-					drawer.querySelector<HTMLElement>('button[aria-label="Close workbench"]'))
+				: (tabButton ?? closeFallback)
 		target?.focus()
 	}
 	const skipLink = h(
@@ -1211,6 +1237,7 @@ export function createApp(options: AppOptions): App {
 	}
 
 	const apply = (state: ShellState, previous?: ShellState) => {
+		if (previous && Boolean(state.focus) !== Boolean(previous.focus)) drawerOpener = null
 		if (state.env.reduceMotion) html.dataset['glimpseReduceMotion'] = 'true'
 		else delete html.dataset['glimpseReduceMotion']
 		app.dataset['nav'] = state.nav ? 'open' : 'rail'
@@ -1400,6 +1427,14 @@ function replayEarlyBridgeMessages(bridge: Bridge): void {
 		if (Array.isArray(entry) && entry.length === 3 && typeof entry[0] === 'string') {
 			bridge.ingest(entry[0], entry[1], entry[2])
 		}
+	}
+}
+
+function focusFirst(...targets: (HTMLElement | null | undefined)[]): void {
+	for (const target of targets) {
+		if (!target) continue
+		target.focus()
+		if (document.activeElement === target) return
 	}
 }
 
