@@ -844,6 +844,7 @@ function rawPost(
 	rawPath: string,
 	body: string,
 	headers: Record<string, string> = {},
+	options: { chunked?: boolean } = {},
 ): Promise<{ status: number; headers: Record<string, unknown>; body: string }> {
 	return new Promise((resolve, reject) => {
 		const req = request(
@@ -854,7 +855,9 @@ function rawPost(
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
-					'Content-Length': String(Buffer.byteLength(body, 'utf8')),
+					...(options.chunked
+						? { 'Transfer-Encoding': 'chunked' }
+						: { 'Content-Length': String(Buffer.byteLength(body, 'utf8')) }),
 					Origin: `http://${url.host}`,
 					'Sec-Fetch-Site': 'same-origin',
 					...headers,
@@ -1429,17 +1432,18 @@ describe.concurrent('dev server playground and baseline endpoints', () => {
 		})
 		expect(badContentType.status).toBe(415)
 
-		const oversized = await rawPost(
-			url,
-			'/__glimpse/ephemeral',
-			JSON.stringify({
-				exampleId: 'docs-button--basic',
-				framework: 'react',
-				source: 'x'.repeat(MAX_EPHEMERAL_BODY_BYTES + 1024),
-			}),
-			auth,
-		)
+		const oversizedPayload = JSON.stringify({
+			exampleId: 'docs-button--basic',
+			framework: 'react',
+			source: 'x'.repeat(MAX_EPHEMERAL_BODY_BYTES + 1024),
+		})
+		const oversized = await rawPost(url, '/__glimpse/ephemeral', oversizedPayload, auth)
 		expect(oversized.status).toBe(413)
+
+		const oversizedChunked = await rawPost(url, '/__glimpse/ephemeral', oversizedPayload, auth, {
+			chunked: true,
+		})
+		expect(oversizedChunked.status).toBe(413)
 	})
 
 	it('accepts a diff baseline over POST /__glimpse/accept-baseline and updates snapshot + diff files', async ({
