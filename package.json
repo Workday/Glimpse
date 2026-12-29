@@ -1,6 +1,6 @@
 {
   "name": "@workday/glimpse",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Component docs, for agents. Plain Markdown to live multi-framework workbench, WCAG 2.2 AA audits, visual diffs, and WebMCP.",
   "author": "Workday, Inc. (https://www.workday.com)",
   "license": "Apache-2.0",
