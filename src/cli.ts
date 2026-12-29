@@ -3,8 +3,9 @@ import { realpathSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { isIP } from 'node:net'
 import path from 'node:path'
+import { type Readable, Writable } from 'node:stream'
 import { fileURLToPath } from 'node:url'
-import { parseArgs } from 'node:util'
+import { format, parseArgs } from 'node:util'
 import {
 	A11Y_REPORT_FILE,
 	A11Y_SARIF_FILE,
@@ -36,6 +37,7 @@ import {
 } from './diff-report.js'
 import { GlimpseError, sanitizeMessage, throwIfAborted } from './errors.js'
 import { init } from './init.js'
+import { createBrowserMcpBackend, serveMcpStdio, validateMcpUrl } from './mcp.js'
 import { parseMarkdown } from './markdown.js'
 import { BUNDLED_SKILLS, assertSafeArg, resolveInside } from './paths.js'
 import { parseSkill } from './skill.js'
@@ -130,6 +132,15 @@ const commands: Record<string, Command> = {
 		output: 'glimpse (default) or migrate-storybook (alias: glimpse-migrate-storybook)',
 		options: { list: ['', 'List bundled skills and descriptions instead of printing a skill'] },
 	},
+	mcp: {
+		description: 'Run a stdio MCP server exposing live Glimpse workbench tools to AI agents',
+		options: {
+			config: configOption,
+			url: ['<url>', 'Connect to an existing Glimpse URL instead of starting glimpse dev'],
+			baseline,
+			chrome: ['<path>', 'Chrome binary ($GLIMPSE_CHROME or installed Chrome)'],
+		},
+	},
 }
 
 const USAGE = `Usage: glimpse <command> [options]
@@ -162,6 +173,7 @@ export interface CliIo {
 	cwd: string
 	stdout: (text: string) => void
 	stderr: (text: string) => void
+	stdin?: Readable
 	signal?: AbortSignal
 }
 
@@ -169,6 +181,7 @@ const CLI_OPTIONS = {
 	config: { type: 'string' },
 	port: { type: 'string' },
 	host: { type: 'string' },
+	url: { type: 'string' },
 	outDir: { type: 'string' },
 	base: { type: 'string' },
 	head: { type: 'string' },
@@ -332,8 +345,84 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
 	if (values.host && !isIP(values.host) && !/^[\w-]+(?:\.[\w-]+)*\.?$/.test(values.host)) {
 		return usageError('Invalid --host: expected a hostname or IP address')
 	}
+	let mcpUrl: string | undefined
+	if (command === 'mcp' && values.url !== undefined) {
+		try {
+			mcpUrl = validateMcpUrl(values.url)
+		} catch (error) {
+			return usageError(error instanceof Error ? error.message : String(error))
+		}
+	}
 
 	try {
+		if (command === 'mcp') {
+			throwIfAborted(io.signal)
+			const mcpController = new AbortController()
+			const forwardAbort = () => mcpController.abort(io.signal?.reason)
+			io.signal?.addEventListener('abort', forwardAbort, { once: true })
+			const onStdoutError = () => mcpController.abort(new Error('stdout closed'))
+			const usesProcessStdout = io.stdin === process.stdin
+			if (usesProcessStdout) process.stdout.on('error', onStdoutError)
+			const origLog = console.log
+			const origInfo = console.info
+			const origDebug = console.debug
+			const origDir = console.dir
+			const toStderr = (...args: unknown[]) => {
+				io.stderr(`${sanitizeMessage(format(...args))}\n`)
+			}
+			console.log = toStderr
+			console.info = toStderr
+			console.debug = toStderr
+			console.dir = (item: unknown) => {
+				io.stderr(`${sanitizeMessage(format(item))}\n`)
+			}
+			try {
+				const mcpConfig =
+					mcpUrl === undefined
+						? await loadConfig({
+								root: io.cwd,
+								...(values.config === undefined ? {} : { configFile: values.config }),
+								signal: mcpController.signal,
+							})
+						: undefined
+				const backend = createBrowserMcpBackend({
+					...(mcpUrl !== undefined ? { url: mcpUrl } : {}),
+					...(mcpConfig !== undefined ? { config: mcpConfig } : {}),
+					...(values.config !== undefined ? { configFile: values.config } : {}),
+					...(values.baseline !== undefined ? { baseline: values.baseline } : {}),
+					...(values.chrome !== undefined ? { chrome: values.chrome } : {}),
+					signal: mcpController.signal,
+					log: message => io.stderr(`glimpse: ${sanitizeMessage(message)}\n`),
+				})
+				const output = new Writable({
+					write(chunk, _encoding, callback) {
+						try {
+							io.stdout(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString('utf8'))
+							callback()
+						} catch (error) {
+							mcpController.abort(error)
+							callback(error instanceof Error ? error : new Error(String(error)))
+						}
+					},
+				})
+				output.on('error', onStdoutError)
+				await serveMcpStdio({
+					backend,
+					input: io.stdin ?? process.stdin,
+					output,
+					signal: mcpController.signal,
+					log: message => io.stderr(`glimpse: ${sanitizeMessage(message)}\n`),
+				})
+				return 0
+			} finally {
+				console.log = origLog
+				console.info = origInfo
+				console.debug = origDebug
+				console.dir = origDir
+				io.signal?.removeEventListener('abort', forwardAbort)
+				if (usesProcessStdout) process.stdout.off('error', onStdoutError)
+			}
+		}
 		if (command === 'skill') {
 			throwIfAborted(io.signal)
 			if (values.list) {
@@ -549,6 +638,7 @@ if (isMain()) {
 			cwd: process.cwd(),
 			stdout: text => process.stdout.write(text),
 			stderr: text => process.stderr.write(text),
+			stdin: process.stdin,
 			signal: controller.signal,
 		})
 	} finally {

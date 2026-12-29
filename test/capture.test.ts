@@ -1,7 +1,9 @@
+import { spawn } from 'node:child_process'
 import { createSocket } from 'node:dgram'
 import { mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from 'node:http'
 import path from 'node:path'
+import { PassThrough } from 'node:stream'
 import { type TestContext, describe, expect, it, vi } from 'vitest'
 import { A11Y_REPORT_FILE, audit, decodeAuditReport } from '../src/audit.js'
 import { build } from '../src/build.js'
@@ -1482,4 +1484,399 @@ export default function Beta() {
 			incAuditTraffic.restore()
 		}
 	}, 120_000)
+
+	it('drives live components end-to-end over stdio via glimpse mcp including navigation, batch, dialogs, and glimpse_inspect_element', async () => {
+		const root = await createProject({
+			...BUTTON_PROJECT,
+			'docs/examples/AlertButton.tsx': `export default function AlertButton() {
+	return <button onClick={() => { alert('hi') }}>Trigger Alert</button>
+}
+`,
+			'docs/alert.glimpse.md': `---
+title: Alert
+---
+
+# Alert
+
+\`\`\`glimpse
+src: ./examples/AlertButton
+title: Alert
+states:
+  Trigger:
+    - click: 'Trigger Alert'
+\`\`\`
+`,
+		})
+		const harness = createMcpCliHarness(root, options.chrome)
+
+		try {
+			harness.send({
+				jsonrpc: '2.0',
+				id: 1,
+				method: 'initialize',
+				params: { protocolVersion: '2025-03-26', capabilities: {} },
+			})
+			const initResp = await harness.nextResponse(1)
+			expect(initResp).toMatchObject({
+				id: 1,
+				result: { serverInfo: { name: 'glimpse' } },
+			})
+
+			harness.send({ jsonrpc: '2.0', method: 'notifications/initialized' })
+			harness.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+			const toolsResp = await harness.nextResponse(2)
+			const toolNames = extractMcpToolNames(toolsResp)
+			expect(toolNames).toContain('glimpse_list_components')
+			expect(toolNames).toContain('glimpse_inspect_element')
+			expect(extractMcpToolAnnotation(toolsResp, 'glimpse_edit_example', 'destructiveHint')).toBe(
+				false,
+			)
+			expect(
+				extractMcpToolAnnotation(toolsResp, 'glimpse_accept_baseline', 'destructiveHint'),
+			).toBe(true)
+
+			// Batch across page navigation: open wc variant + inspect element in one call!
+			harness.send({
+				jsonrpc: '2.0',
+				id: 3,
+				method: 'tools/call',
+				params: {
+					name: 'glimpse_batch',
+					arguments: {
+						steps: [
+							{
+								tool: 'glimpse_open_example',
+								args: { example: BUTTON, framework: 'wc' },
+							},
+							{
+								tool: 'glimpse_inspect_element',
+								args: {
+									example: BUTTON,
+									selector: 'glimpse-button',
+									styles: ['backgroundColor', 'display'],
+								},
+							},
+						],
+					},
+				},
+			})
+			const batchResp = await harness.nextResponse(3)
+			expect(batchResp).toMatchObject({ id: 3, result: { isError: false } })
+			expect(extractMcpCallJson(batchResp)).toMatchObject({
+				ok: true,
+				completed: 2,
+				total: 2,
+				results: [
+					{
+						index: 0,
+						tool: 'glimpse_open_example',
+						ok: true,
+						result: { example: BUTTON, navigating: false, navigated: true },
+					},
+					{
+						index: 1,
+						tool: 'glimpse_inspect_element',
+						ok: true,
+						result: {
+							example: BUTTON,
+							framework: 'wc',
+							env: { theme: 'light', dir: 'ltr' },
+							selector: 'glimpse-button',
+							found: true,
+							tag: 'glimpse-button',
+						},
+					},
+				],
+			})
+
+			// Open Alert example and trigger alert('hi') — must auto-accept without wedging Chrome!
+			harness.send({
+				jsonrpc: '2.0',
+				id: 4,
+				method: 'tools/call',
+				params: { name: 'glimpse_open_example', arguments: { example: 'docs-alert--alert' } },
+			})
+			expect(await harness.nextResponse(4)).toMatchObject({
+				id: 4,
+				result: { isError: false },
+			})
+			harness.send({
+				jsonrpc: '2.0',
+				id: 5,
+				method: 'tools/call',
+				params: {
+					name: 'glimpse_run_state',
+					arguments: { example: 'docs-alert--alert', state: 'Trigger' },
+				},
+			})
+			const alertResp = await harness.nextResponse(5)
+			expect(alertResp).toMatchObject({ id: 5, result: { isError: false } })
+		} finally {
+			expect(await harness.stop()).toBe(0)
+		}
+	}, 90_000)
+
+	it('shuts down cleanly on SIGTERM with stdin open and on --url with stdin EOF without exit 13', async () => {
+		const root = await createProject(BUTTON_PROJECT)
+		const config = await loadConfig({ root })
+		await build(config)
+		const cliBin = path.resolve(process.cwd(), 'dist/cli.js')
+
+		// 1. --url + stdin EOF exits cleanly with code 0 (never exit 13)
+		const staticServer = await startStaticFixture(config.outDir)
+		try {
+			const eofResult = await runSpawnedMcp(
+				cliBin,
+				['mcp', '--url', staticServer.url, '--chrome', options.chrome],
+				root,
+				{
+					mode: 'eof',
+				},
+			)
+			expect(eofResult.code).toBe(0)
+			expect(eofResult.stderr).not.toContain('Unsettled top-level await')
+		} finally {
+			await staticServer.close()
+		}
+
+		// 2. SIGTERM while stdin stays open exits cleanly without hanging
+		const sigtermResult = await runSpawnedMcp(cliBin, ['mcp', '--chrome', options.chrome], root, {
+			mode: 'sigterm',
+		})
+		expect([0, 130]).toContain(sigtermResult.code)
+
+		// 3. Failed session setup (--url unreachable) + EOF returns a JSON-RPC error and exits 0 (never exit 13)
+		const badUrlResult = await runSpawnedMcp(
+			cliBin,
+			['mcp', '--url', 'http://127.0.0.1:9/', '--chrome', options.chrome],
+			root,
+			{ mode: 'immediate-eof' },
+		)
+		expect(badUrlResult.code).toBe(0)
+		expect(badUrlResult.stderr).not.toContain('Unsettled top-level await')
+		expect(badUrlResult.stdout).toContain('"error"')
+
+		// 4. Isolated cache dirs + config file + two concurrent MCP servers produce no rebuild loop
+		const cfgRoot = await createProject({
+			...BUTTON_PROJECT,
+			'glimpse.config.mjs':
+				"const c = {}; c.self = c; console.log('boot', c); export default { title: 'Cfg' }\n",
+		})
+		const [srvA, srvB] = await Promise.all([
+			runSpawnedMcp(cliBin, ['mcp', '--chrome', options.chrome], cfgRoot, {
+				mode: 'edit-and-settle',
+				editFile: path.join(cfgRoot, 'docs/examples/Basic.tsx'),
+				editContent: REACT_BUTTON.replace("label = 'Press me'", "label = 'Updated'"),
+			}),
+			runSpawnedMcp(cliBin, ['mcp', '--chrome', options.chrome], cfgRoot, {
+				mode: 'wait-and-eof',
+			}),
+		])
+		expect(srvA.code).toBe(0)
+		expect(srvB.code).toBe(0)
+		expect(countRebuilds(srvA.stderr)).toBeGreaterThanOrEqual(1)
+		expect(countRebuilds(srvA.stderr)).toBeLessThanOrEqual(3)
+		expect(countRebuilds(srvB.stderr)).toBeLessThanOrEqual(3)
+	}, 90_000)
 })
+
+function createMcpCliHarness(cwd: string, chromePath: string) {
+	const stdin = new PassThrough()
+	const lines: string[] = []
+	let partial = ''
+	const waiters: (() => void)[] = []
+	const controller = new AbortController()
+	const cliPromise = runCli(['mcp', '--chrome', chromePath], {
+		cwd,
+		stdin,
+		signal: controller.signal,
+		stdout: text => {
+			partial += text
+			let idx = partial.indexOf('\n')
+			while (idx !== -1) {
+				const line = partial.slice(0, idx).trim()
+				partial = partial.slice(idx + 1)
+				if (line) lines.push(line)
+				idx = partial.indexOf('\n')
+			}
+			for (const w of waiters) w()
+		},
+		stderr: () => {},
+	})
+	return {
+		send(payload: Record<string, unknown>) {
+			stdin.write(`${JSON.stringify(payload)}\n`)
+		},
+		async nextResponse(count: number): Promise<unknown> {
+			await new Promise<void>((resolve, reject) => {
+				if (lines.length >= count) {
+					resolve()
+					return
+				}
+				const timer = setTimeout(
+					() =>
+						reject(new Error(`Timed out waiting for ${count} MCP responses (got ${lines.length})`)),
+					45_000,
+				)
+				waiters.push(() => {
+					if (lines.length >= count) {
+						clearTimeout(timer)
+						resolve()
+					}
+				})
+			})
+			return JSON.parse(must(lines[count - 1])) as unknown
+		},
+		async stop(): Promise<number> {
+			stdin.end()
+			controller.abort()
+			return cliPromise
+		},
+	}
+}
+
+function extractMcpToolNames(resp: unknown): string[] {
+	if (typeof resp !== 'object' || resp === null || !('result' in resp)) return []
+	const res = resp.result
+	if (typeof res !== 'object' || res === null || !('tools' in res) || !Array.isArray(res.tools))
+		return []
+	const names: string[] = []
+	for (const raw of res.tools) {
+		const item: unknown = raw
+		if (
+			typeof item === 'object' &&
+			item !== null &&
+			'name' in item &&
+			typeof item.name === 'string'
+		)
+			names.push(item.name)
+	}
+	return names
+}
+
+function extractMcpCallJson(resp: unknown): unknown {
+	if (typeof resp !== 'object' || resp === null || !('result' in resp)) return null
+	const res = resp.result
+	if (typeof res !== 'object' || res === null || !('content' in res) || !Array.isArray(res.content))
+		return null
+	const first: unknown = res.content[0]
+	if (
+		typeof first !== 'object' ||
+		first === null ||
+		!('text' in first) ||
+		typeof first.text !== 'string'
+	)
+		return null
+	return JSON.parse(first.text) as unknown
+}
+
+function extractMcpToolAnnotation(resp: unknown, toolName: string, key: string): unknown {
+	if (typeof resp !== 'object' || resp === null || !('result' in resp)) return undefined
+	const res = resp.result
+	if (typeof res !== 'object' || res === null || !('tools' in res) || !Array.isArray(res.tools))
+		return undefined
+	for (const raw of res.tools) {
+		const item: unknown = raw
+		if (
+			typeof item === 'object' &&
+			item !== null &&
+			'name' in item &&
+			item.name === toolName &&
+			'annotations' in item &&
+			typeof item.annotations === 'object' &&
+			item.annotations !== null &&
+			key in item.annotations
+		) {
+			return Reflect.get(item.annotations, key)
+		}
+	}
+	return undefined
+}
+
+async function startStaticFixture(
+	rootDir: string,
+): Promise<{ url: string; close(): Promise<void> }> {
+	const srv: Server = createServer((req: IncomingMessage, res: ServerResponse) => {
+		const pathname = requestPathname(req)
+		if (pathname === null) {
+			res.writeHead(400)
+			res.end()
+			return
+		}
+		void serveStatic(req, res, rootDir, pathname)
+	})
+	await new Promise<void>(resolve => {
+		srv.listen(0, '127.0.0.1', () => resolve())
+	})
+	const addr = srv.address()
+	if (!addr || typeof addr === 'string') throw new Error('Expected TCP address')
+	return {
+		url: `http://127.0.0.1:${addr.port}/`,
+		close: () =>
+			new Promise<void>(resolve => {
+				srv.close(() => resolve())
+			}),
+	}
+}
+
+function countRebuilds(stderr: string): number {
+	return (stderr.match(/dev: rebuilt/g) ?? []).length
+}
+
+async function runSpawnedMcp(
+	cliBin: string,
+	args: string[],
+	cwd: string,
+	opts: {
+		mode: 'eof' | 'sigterm' | 'immediate-eof' | 'edit-and-settle' | 'wait-and-eof'
+		editFile?: string
+		editContent?: string
+	},
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+	return new Promise((resolve, reject) => {
+		const child = spawn(process.execPath, [cliBin, ...args], {
+			cwd,
+			stdio: ['pipe', 'pipe', 'pipe'],
+		})
+		let stdout = ''
+		let stderr = ''
+		let triggered = false
+		const timer = setTimeout(() => {
+			child.kill('SIGKILL')
+			reject(new Error(`Spawned glimpse mcp (${opts.mode}) timed out\nstderr: ${stderr}`))
+		}, 40_000)
+		child.stderr.on('data', (chunk: Buffer) => {
+			stderr += chunk.toString('utf8')
+		})
+		child.stdout.on('data', (chunk: Buffer) => {
+			stdout += chunk.toString('utf8')
+			const lineCount = stdout.split('\n').filter(Boolean).length
+			if (!triggered && lineCount >= 2) {
+				triggered = true
+				if (opts.mode === 'eof') child.stdin.end()
+				else if (opts.mode === 'sigterm') child.kill('SIGTERM')
+				else if (opts.mode === 'edit-and-settle') {
+					void (async () => {
+						if (opts.editFile && opts.editContent) await writeFile(opts.editFile, opts.editContent)
+						setTimeout(() => child.stdin.end(), 1_500)
+					})()
+				} else if (opts.mode === 'wait-and-eof') {
+					setTimeout(() => child.stdin.end(), 1_500)
+				}
+			}
+		})
+		child.on('error', error => {
+			clearTimeout(timer)
+			reject(error)
+		})
+		child.on('exit', code => {
+			clearTimeout(timer)
+			resolve({ code, stdout, stderr })
+		})
+		child.stdin.write(
+			`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26' } })}\n`,
+		)
+		child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' })}\n`)
+		if (opts.mode === 'immediate-eof') child.stdin.end()
+	})
+}

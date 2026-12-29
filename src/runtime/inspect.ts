@@ -1,4 +1,14 @@
-import { type AxNode, type Inspection, MAX_AX_NODES } from './protocol.js'
+import {
+	type AxNode,
+	type ElementInspection,
+	type Inspection,
+	MAX_AX_NODES,
+	MAX_ELEMENT_ATTRS,
+	MAX_ELEMENT_CLASSES,
+	MAX_ELEMENT_STYLES,
+	MAX_ELEMENT_STYLE_VALUE,
+	MAX_ELEMENT_TEXT,
+} from './protocol.js'
 
 const MAX_DEPTH = 32
 const MAX_NAME = 120
@@ -1002,4 +1012,163 @@ export function inspect(root: Element): Inspection {
 	}
 	walk(root, 0)
 	return { focus: focused ? summarize(focused, 0, focused) : null, nodes, truncated }
+}
+
+const DEFAULT_INSPECT_STYLES: readonly string[] = [
+	'display',
+	'position',
+	'visibility',
+	'opacity',
+	'color',
+	'background-color',
+	'font-family',
+	'font-size',
+	'font-weight',
+	'line-height',
+	'padding',
+	'margin',
+	'border',
+	'border-radius',
+	'width',
+	'height',
+	'gap',
+	'z-index',
+	'cursor',
+	'outline',
+]
+
+const SAFE_ATTR_NAMES = new Set([
+	'type',
+	'role',
+	'href',
+	'name',
+	'disabled',
+	'checked',
+	'selected',
+	'readonly',
+	'required',
+	'placeholder',
+	'tabindex',
+	'title',
+	'alt',
+	'for',
+	'dir',
+	'lang',
+])
+
+function isInternalElement(el: Element): boolean {
+	return el.closest(`[${INTERNAL_ATTRIBUTE}]`) !== null
+}
+
+function queryAcrossShadows(root: Element, selector: string): Element[] {
+	const matches: Element[] = []
+	const seen = new Set<Element>()
+	const collect = (container: Element | ShadowRoot) => {
+		let found: NodeListOf<Element>
+		try {
+			found = container.querySelectorAll(selector)
+		} catch {
+			throw new Error(`Invalid CSS selector: ${JSON.stringify(selector)}`)
+		}
+		for (const el of found) {
+			if (seen.has(el) || isInternalElement(el)) continue
+			seen.add(el)
+			matches.push(el)
+		}
+		const elements = container.querySelectorAll('*')
+		for (const el of elements) {
+			if (isInternalElement(el)) continue
+			if (el.shadowRoot) collect(el.shadowRoot)
+		}
+	}
+	collect(root)
+	return matches
+}
+
+function clipText(value: string, max: number): string {
+	const clean = value.replace(/\s+/g, ' ').trim()
+	return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`
+}
+
+function normalizeCssProperty(prop: string): string {
+	return prop.startsWith('--') ? prop : prop.replace(/[A-Z]/g, ch => `-${ch.toLowerCase()}`)
+}
+
+export function inspectElement(
+	root: Element,
+	selector: string,
+	requestedStyles?: readonly string[],
+): ElementInspection {
+	const matches = queryAcrossShadows(root, selector)
+	const el = matches[0]
+	if (!el) {
+		const hasCombinator = /[\s>+~]/.test(selector)
+		return {
+			selector,
+			found: false,
+			matchCount: 0,
+			...(hasCombinator
+				? {
+						hint: 'Open shadow roots are queried individually, so selectors crossing a shadow host (e.g. "my-el button") will not match; query the inner element directly (e.g. "button").',
+					}
+				: {}),
+		}
+	}
+	const active = activeElementIn(root)
+	const role = roleOf(el)
+	const name = clip(accessibleName(el, role ?? 'generic'))
+	const rect = el.getBoundingClientRect()
+	const win = root.ownerDocument.defaultView
+	const computed = win ? win.getComputedStyle(el) : null
+	const props = (
+		requestedStyles && requestedStyles.length > 0 ? requestedStyles : DEFAULT_INSPECT_STYLES
+	).slice(0, MAX_ELEMENT_STYLES)
+	const styles: Record<string, string> = {}
+	if (computed) {
+		for (const rawProp of props) {
+			const prop = normalizeCssProperty(rawProp)
+			const value = computed.getPropertyValue(prop).trim()
+			if (value) styles[prop] = value.slice(0, MAX_ELEMENT_STYLE_VALUE)
+		}
+	}
+	const attributes: Record<string, string> = {}
+	let attrCount = 0
+	const isPassword =
+		el.localName === 'input' && (el.getAttribute('type') ?? '').toLowerCase() === 'password'
+	for (const attr of Array.from(el.attributes)) {
+		if (attrCount >= MAX_ELEMENT_ATTRS) break
+		const attrName = attr.name.toLowerCase()
+		const allowed =
+			SAFE_ATTR_NAMES.has(attrName) ||
+			attrName.startsWith('aria-') ||
+			(attrName.startsWith('data-') && !attrName.startsWith('data-glimpse-')) ||
+			(attrName === 'value' && !isPassword)
+		if (!allowed) continue
+		attributes[attrName] = attr.value.slice(0, MAX_ELEMENT_STYLE_VALUE)
+		attrCount++
+	}
+	const classes = Array.from(el.classList)
+		.slice(0, MAX_ELEMENT_CLASSES)
+		.map(c => c.slice(0, 128))
+	return {
+		selector,
+		found: true,
+		matchCount: matches.length,
+		tag: el.localName.slice(0, 64),
+		id: el.id ? el.id.slice(0, 256) : null,
+		classes,
+		text: clipText(el.textContent ?? '', MAX_ELEMENT_TEXT),
+		role,
+		name,
+		states: statesOf(el, active),
+		focused: el === active,
+		rect: {
+			x: Math.round(rect.x),
+			y: Math.round(rect.y),
+			width: Math.round(rect.width),
+			height: Math.round(rect.height),
+		},
+		styles,
+		attributes,
+	}
 }

@@ -471,7 +471,10 @@ export function createApp(options: AppOptions): App {
 			}
 			const target = ctx.docOf(example)
 			if (!target) throw new Error(`Unknown example "${example}"`)
-			const search = stateName ? `?state=${encodeURIComponent(stateName)}` : ''
+			const parts: string[] = []
+			if (framework) parts.push(`fw=${encodeURIComponent(framework)}`)
+			if (stateName) parts.push(`state=${encodeURIComponent(stateName)}`)
+			const search = parts.length > 0 ? `?${parts.join('&')}` : ''
 			location.assign(`${url(docPageOf(target))}${search}#${encodeURIComponent(example)}`)
 			return { example, framework: framework ?? null, navigating: true }
 		},
@@ -480,6 +483,8 @@ export function createApp(options: AppOptions): App {
 		interaction: null,
 		inspection: null,
 		inspectAx: example => preview.inspectAx(example),
+		inspectElement: (example, selector, styles, framework) =>
+			preview.inspectElement(example, selector, styles, framework),
 		previewHtml: (example, previewOptions) => preview.previewHtml(example, previewOptions),
 		getSourceCss: (example, framework) => preview.getSourceCss(example, framework),
 		listTokens: tokenOptions => preview.listTokens(tokenOptions),

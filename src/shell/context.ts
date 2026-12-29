@@ -2,6 +2,7 @@ import type { Control } from '../controls.js'
 import type {
 	A11yReport,
 	CanvasEnv,
+	ElementInspection,
 	Inspection,
 	PropsPayload,
 	TokenList,
@@ -88,6 +89,13 @@ export interface AcceptBaselinesResult {
 	accepted: DiffEntry[]
 	report: DiffReport
 	counts: Record<DiffStatus, number>
+}
+
+export interface ElementInspectResult {
+	example: string
+	framework: string
+	env: { theme: CanvasEnv['theme']; dir: CanvasEnv['dir'] }
+	inspection: ElementInspection
 }
 
 export interface PreviewHtmlResult {
@@ -180,6 +188,12 @@ export interface Ctx {
 	interaction: InteractionRun | null
 	inspection: Inspection | null
 	inspectAx(example?: string): Promise<Inspection>
+	inspectElement(
+		example: string | undefined,
+		selector: string,
+		styles?: string[],
+		framework?: string,
+	): Promise<ElementInspectResult>
 	previewHtml(example?: string, options?: { includeDocument?: boolean }): Promise<PreviewHtmlResult>
 	getSourceCss(example: string, framework?: string): Promise<SourceCssResult>
 	listTokens(options?: { query?: string; example?: string; limit?: number }): Promise<TokenList>

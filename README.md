@@ -256,6 +256,7 @@ The sidebar and `llms.txt` always stay complete regardless of homepage curation.
 | `snapshot`     | Build (unless `--no-build`), then capture baselines into `--baseline`            |
 | `diff`         | Build (unless `--no-build`), then diff against `--baseline` into `outDir`        |
 | `skill [name]` | Print `glimpse` (default) or `migrate-storybook`. Use `--list` to list skills.   |
+| `mcp`          | Run a stdio MCP server exposing live Glimpse workbench tools to AI agents        |
 | `help`         | Show top-level usage or options for a command (`glimpse help [command]`)         |
 
 ### Flags
@@ -394,7 +395,20 @@ unique title slugs, and skill names.
 ### Registered domain tools
 
 When the workbench loads in a host that exposes `document.modelContext` or `navigator.modelContext`
-with `registerTool` (or via `window.$glimpse.call`), Glimpse exposes:
+with `registerTool`, via `window.$glimpse.call`, or over stdio via `npx glimpse mcp` (with zero
+browser flags — pass `--url <url>` to attach to an existing dev or static site, or omit `--url` to
+auto-start `glimpse dev`), Glimpse exposes the same shared tool registry:
+
+```json
+{
+  "mcpServers": {
+    "glimpse": {
+      "command": "npx",
+      "args": ["-y", "@workday/glimpse", "mcp"]
+    }
+  }
+}
+```
 
 | Tool                       | Purpose                                                                                                                                                                                    |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -408,6 +422,7 @@ with `registerTool` (or via `window.$glimpse.call`), Glimpse exposes:
 | `glimpse_set_env`          | Update preview environment (`theme`, `dir`, `viewport`, `grid`, `outlines`, `reduceMotion`)                                                                                                |
 | `glimpse_run_state`        | Reset a live example and replay a declared interaction state, returning step results and AX summary                                                                                        |
 | `glimpse_inspect_ax`       | Return live accessibility tree (focus, roles, names, states)                                                                                                                               |
+| `glimpse_inspect_element`  | Inspect the first element matching a CSS `selector` (searching open shadow roots too): bounding rect, computed styles, accessible role/name/states, classes, and safe attributes           |
 | `glimpse_get_preview_html` | Return rendered preview HTML (+ optional CSS/document; pass `includeCss: false` for a compact HTML-only check)                                                                             |
 | `glimpse_audit_a11y`       | Run an `axe-core` audit against a live example (optionally switching framework or replaying a state)                                                                                       |
 | `glimpse_edit_example`     | Apply ephemeral source and/or CSS edits (`source` optional when `css` given); supports `env`/`state`/`audit`/`includeHtml`                                                                 |

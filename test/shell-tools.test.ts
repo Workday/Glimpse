@@ -191,6 +191,30 @@ function setup(report: DiffReport | null = null) {
 				},
 			}),
 		),
+		inspectElement: vi.fn<NonNullable<WorkbenchApi['inspectElement']>>(
+			(example, selector, styles, framework) =>
+				Promise.resolve({
+					example: example ?? 'button--basic',
+					framework: framework ?? 'react',
+					env: { theme: 'light', dir: 'ltr' },
+					inspection: {
+						selector,
+						found: true,
+						matchCount: 1,
+						tag: 'button',
+						id: null,
+						classes: ['primary'],
+						text: 'Press me',
+						role: 'button',
+						name: 'Press me',
+						states: [],
+						focused: false,
+						rect: { x: 24, y: 24, width: 120, height: 36 },
+						styles: Object.fromEntries((styles ?? ['display']).map(p => [p, 'inline-flex'])),
+						attributes: { type: 'button' },
+					},
+				}),
+		),
 		previewHtml: vi.fn<NonNullable<WorkbenchApi['previewHtml']>>(example =>
 			Promise.resolve({
 				example: example ?? 'button--basic',
@@ -285,6 +309,7 @@ describe('glimpse WebMCP tools', () => {
 			'glimpse_set_env',
 			'glimpse_run_state',
 			'glimpse_inspect_ax',
+			'glimpse_inspect_element',
 			'glimpse_get_preview_html',
 			'glimpse_audit_a11y',
 			'glimpse_edit_example',
@@ -303,6 +328,7 @@ describe('glimpse WebMCP tools', () => {
 			'glimpse_get_source',
 			'glimpse_list_tokens',
 			'glimpse_inspect_ax',
+			'glimpse_inspect_element',
 			'glimpse_get_preview_html',
 			'glimpse_get_prompt',
 			'glimpse_get_diff',
@@ -1324,5 +1350,37 @@ describe('PR 4 WebMCP parity tools', () => {
 				steps: [{ tool: 'glimpse_batch', args: { steps: [] } }],
 			}),
 		).toEqual({ error: 'Nested glimpse_batch calls are not allowed' })
+	})
+
+	it('validates and executes glimpse_inspect_element', async () => {
+		const { call, api } = setup()
+		expect(
+			await call('glimpse_inspect_element', {
+				example: 'button--basic',
+				framework: 'react',
+				selector: 'button.primary',
+				styles: ['display', 'color'],
+			}),
+		).toMatchObject({
+			example: 'button--basic',
+			framework: 'react',
+			env: { theme: 'light', dir: 'ltr' },
+			selector: 'button.primary',
+			found: true,
+			tag: 'button',
+			styles: { display: 'inline-flex', color: 'inline-flex' },
+		})
+		expect(api.inspectElement).toHaveBeenCalledWith(
+			'button--basic',
+			'button.primary',
+			['display', 'color'],
+			'react',
+		)
+		expect(JSON.stringify(await call('glimpse_inspect_element', { selector: '   ' }))).toContain(
+			'non-empty CSS selector',
+		)
+		expect(
+			JSON.stringify(await call('glimpse_inspect_element', { selector: 'button', styles: [''] })),
+		).toContain('CSS property names')
 	})
 })

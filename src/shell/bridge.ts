@@ -4,6 +4,7 @@ import {
 	type CanvasEnv,
 	type CanvasMessage,
 	type ControlSpec,
+	type ElementInspection,
 	type HostMessage,
 	type HtmlSnapshot,
 	type Inspection,
@@ -102,6 +103,11 @@ export interface Bridge {
 	setCss(iframe: HTMLIFrameElement, css: string): Promise<PropsPayload>
 	remount(iframe: HTMLIFrameElement): Promise<PreviewInfo>
 	inspect(iframe: HTMLIFrameElement): Promise<Inspection>
+	inspectElement(
+		iframe: HTMLIFrameElement,
+		selector: string,
+		styles?: string[],
+	): Promise<ElementInspection>
 	snapshotHtml(iframe: HTMLIFrameElement): Promise<HtmlSnapshot>
 	listTokens(
 		iframe: HTMLIFrameElement,
@@ -265,6 +271,7 @@ export function createBridge(win: Window = window, options: BridgeOptions = {}):
 			case 'glimpse:height':
 			case 'glimpse:simulated-link':
 			case 'glimpse:inspection':
+			case 'glimpse:element-inspection':
 			case 'glimpse:html-snapshot':
 			case 'glimpse:tokens':
 			case 'glimpse:audit-result':
@@ -480,6 +487,24 @@ export function createBridge(win: Window = window, options: BridgeOptions = {}):
 				requestTimeoutMs,
 			)
 			if (answer.type !== 'glimpse:inspection') throw new Error('Unexpected inspection answer')
+			return answer.inspection
+		},
+		async inspectElement(iframe, selector, styles) {
+			const frame = await attached(iframe)
+			await whenReady(iframe)
+			const answer = await ask(
+				frame,
+				requestId => ({
+					type: 'glimpse:inspect-element',
+					selector,
+					...(styles !== undefined ? { styles } : {}),
+					requestId,
+				}),
+				'glimpse:element-inspection',
+				requestTimeoutMs,
+			)
+			if (answer.type !== 'glimpse:element-inspection')
+				throw new Error('Unexpected element inspection answer')
 			return answer.inspection
 		},
 		async snapshotHtml(iframe) {
