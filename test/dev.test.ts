@@ -205,13 +205,14 @@ function rawGet(
 
 interface EventStream {
 	next(text: string, from?: number): Promise<void>
+	nextAfter(text: string, from?: number): Promise<number>
 	mark(): number
 }
 
 function openEvents(url: URL): Promise<EventStream> {
 	return new Promise((resolve, reject) => {
 		let buffer = ''
-		const waiters: { text: string; from: number; resolve: () => void }[] = []
+		const waiters: { text: string; from: number; resolve: (end: number) => void }[] = []
 		const req = request(
 			{ host: url.hostname, port: url.port, path: '/__glimpse/events', agent: false },
 			res => {
@@ -222,15 +223,22 @@ function openEvents(url: URL): Promise<EventStream> {
 				res.setEncoding('utf8')
 				res.on('data', (chunk: string) => {
 					buffer += chunk
-					for (const waiter of waiters.filter(w => buffer.includes(w.text, w.from))) {
-						waiters.splice(waiters.indexOf(waiter), 1)
-						waiter.resolve()
+					for (let i = waiters.length - 1; i >= 0; i--) {
+						const waiter = waiters[i]
+						if (!waiter) continue
+						const idx = buffer.indexOf(waiter.text, waiter.from)
+						if (idx !== -1) {
+							waiters.splice(i, 1)
+							waiter.resolve(idx + waiter.text.length)
+						}
 					}
 				})
 				const stream: EventStream = {
-					next: (text, from = 0) =>
-						new Promise<void>(done => {
-							if (buffer.includes(text, from)) done()
+					next: (text, from = 0) => stream.nextAfter(text, from).then(() => undefined),
+					nextAfter: (text, from = 0) =>
+						new Promise<number>(done => {
+							const idx = buffer.indexOf(text, from)
+							if (idx !== -1) done(idx + text.length)
 							else waiters.push({ text, from, resolve: done })
 						}),
 					mark: () => buffer.length,
@@ -245,6 +253,20 @@ function openEvents(url: URL): Promise<EventStream> {
 		req.on('error', reject)
 		req.end()
 	})
+}
+
+async function waitForReload<T>(
+	events: EventStream,
+	from: number,
+	read: () => Promise<T>,
+	matches: (value: T) => boolean,
+): Promise<T> {
+	let cursor = from
+	for (;;) {
+		cursor = await events.nextAfter('event: reload', cursor)
+		const value = await read()
+		if (matches(value)) return value
+	}
 }
 
 const portOf = (address: ReturnType<Server['address']>) =>
@@ -411,12 +433,17 @@ describe('dev server', () => {
 		const { root, url } = await start(onTestFinished)
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload')
+		const mark = events.mark()
 		await writeProject(root, {
 			'docs/button.glimpse.md': '# Renamed button\n\n```glimpse\nsrc: ./examples/Basic\n```\n',
 		})
-		await reload
-		expect((await rawGet(url, '/docs/docs-button.html')).body).toContain('Renamed button')
+		const html = await waitForReload(
+			events,
+			mark,
+			() => rawGet(url, '/docs/docs-button.html'),
+			res => res.body.includes('Renamed button'),
+		)
+		expect(html.body).toContain('Renamed button')
 		expect((await rawGet(url, '/llms.txt')).body).toContain(
 			'- [Renamed button](./docs/docs-button.md)',
 		)
@@ -542,10 +569,15 @@ describe('dev config reload', () => {
 		expect((await rawGet(url, '/')).body).toContain('Before Title')
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload')
+		const mark = events.mark()
 		await writeProject(root, { 'glimpse.config.mjs': "export default { title: 'After Title' }\n" })
-		await reload
-		expect((await rawGet(url, '/')).body).toContain('After Title')
+		const res = await waitForReload(
+			events,
+			mark,
+			() => rawGet(url, '/'),
+			r => r.body.includes('After Title'),
+		)
+		expect(res.body).toContain('After Title')
 	})
 
 	it('falls back to defaults when an auto-discovered config is deleted', async ({
@@ -558,10 +590,16 @@ describe('dev config reload', () => {
 		expect((await rawGet(url, '/')).body).toContain('Disk Title')
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload')
+		const mark = events.mark()
 		await rm(path.join(root, 'glimpse.config.mjs'))
-		await reload
-		const body = (await rawGet(url, '/')).body
+		const body = (
+			await waitForReload(
+				events,
+				mark,
+				() => rawGet(url, '/'),
+				r => r.body.includes('<title>Glimpse</title>'),
+			)
+		).body
 		expect(body).toContain('<title>Glimpse</title>')
 		expect(body).not.toContain('Disk Title')
 	})
@@ -576,7 +614,7 @@ describe('dev config reload', () => {
 		const events = await openEvents(url)
 		await events.next(': connected')
 
-		const onAdd = events.next('event: reload', events.mark())
+		const addMark = events.mark()
 		await writeProject(root, {
 			'index.glimpse.md': [
 				'---',
@@ -590,25 +628,43 @@ describe('dev config reload', () => {
 				'',
 			].join('\n'),
 		})
-		await onAdd
-		const added = (await rawGet(url, '/')).body
+		const added = (
+			await waitForReload(
+				events,
+				addMark,
+				() => rawGet(url, '/'),
+				r => r.body.includes('Custom Home v1'),
+			)
+		).body
 		expect(added).toContain('"doc":"index"')
 		expect(added).toContain('Custom Home v1')
 		expect(added).toContain(`href="${previewUrl.origin}/canvas.html?id=index--home-hero`)
 
-		const onEdit = events.next('event: reload', events.mark())
+		const editMark = events.mark()
 		await writeProject(root, {
 			'index.glimpse.md': '---\ntitle: Custom Home v2\n---\n\nUpdated body.\n',
 		})
-		await onEdit
-		const edited = (await rawGet(url, '/')).body
+		const edited = (
+			await waitForReload(
+				events,
+				editMark,
+				() => rawGet(url, '/'),
+				r => r.body.includes('Custom Home v2'),
+			)
+		).body
 		expect(edited).toContain('Custom Home v2')
 		expect(edited).toContain('Updated body.')
 
-		const onDelete = events.next('event: reload', events.mark())
+		const deleteMark = events.mark()
 		await rm(path.join(root, 'index.glimpse.md'))
-		await onDelete
-		const deleted = (await rawGet(url, '/')).body
+		const deleted = (
+			await waitForReload(
+				events,
+				deleteMark,
+				() => rawGet(url, '/'),
+				r => r.body.includes('"doc":null'),
+			)
+		).body
 		expect(deleted).toContain('"doc":null')
 	})
 
@@ -628,19 +684,30 @@ describe('dev config reload', () => {
 		const previewUrl = new URL(server.previewUrl)
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const docEdit = events.next('event: reload')
+		const docMark = events.mark()
 		await writeProject(root, {
 			'docs/button.glimpse.md': '# Edited\n\n```glimpse\nsrc: ./examples/Basic\n```\n',
 		})
-		await docEdit
+		await waitForReload(
+			events,
+			docMark,
+			() => rawGet(url, '/docs/docs-button.html'),
+			r => r.body.includes('Edited'),
+		)
 		expect((await rawGet(url, '/')).body).toContain('<title>Programmatic</title>')
-		const configEdit = events.next('event: reload', events.mark())
+		const configMark = events.mark()
 		await writeProject(root, {
 			'glimpse.config.mjs':
 				'export default { title: \'Disk 2\', head: \'<meta name="v" content="2">\' }\n',
 		})
-		await configEdit
-		const canvas = (await rawGet(previewUrl, '/canvas.html')).body
+		const canvas = (
+			await waitForReload(
+				events,
+				configMark,
+				() => rawGet(previewUrl, '/canvas.html'),
+				r => r.body.includes('<meta name="v" content="2">'),
+			)
+		).body
 		expect((await rawGet(url, '/')).body).toContain('<title>Programmatic</title>')
 		expect(canvas).toContain('<meta name="v" content="2">')
 	})
@@ -663,10 +730,15 @@ describe('dev config reload', () => {
 		expect((await rawGet(url, '/')).body).toContain('<title>Custom One</title>')
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload', events.mark())
+		const mark = events.mark()
 		await writeProject(root, { 'custom.config.ts': "export default { title: 'Custom Two' }\n" })
-		await reload
-		expect((await rawGet(url, '/')).body).toContain('<title>Custom Two</title>')
+		const res = await waitForReload(
+			events,
+			mark,
+			() => rawGet(url, '/'),
+			r => r.body.includes('<title>Custom Two</title>'),
+		)
+		expect(res.body).toContain('<title>Custom Two</title>')
 	})
 
 	it('follows a retargeted explicit config symlink on reload', async ({ onTestFinished }) => {
@@ -687,11 +759,16 @@ describe('dev config reload', () => {
 		expect((await rawGet(url, '/')).body).toContain('<title>Target A</title>')
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload', events.mark())
+		const mark = events.mark()
 		await rm(path.join(root, 'glimpse.custom.mjs'))
 		await symlink('configs/b.mjs', path.join(root, 'glimpse.custom.mjs'))
-		await reload
-		expect((await rawGet(url, '/')).body).toContain('<title>Target B</title>')
+		const res = await waitForReload(
+			events,
+			mark,
+			() => rawGet(url, '/'),
+			r => r.body.includes('<title>Target B</title>'),
+		)
+		expect(res.body).toContain('<title>Target B</title>')
 	})
 
 	it('keeps programmatic plugins after the config file changes', async ({ onTestFinished }) => {
@@ -712,9 +789,14 @@ describe('dev config reload', () => {
 		const previewUrl = new URL(server.previewUrl)
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload', events.mark())
+		const mark = events.mark()
 		await writeProject(root, { 'glimpse.config.mjs': "export default { title: 'Disk 2' }\n" })
-		await reload
+		await waitForReload(
+			events,
+			mark,
+			() => rawGet(url, '/'),
+			r => r.body.includes('<title>Disk 2</title>'),
+		)
 		const canvas = (await rawGet(previewUrl, '/canvas.html')).body
 		const [, entry] = must(/"entry":"(chunks\/[^"]*-wc-[^"]*)"/.exec(canvas))
 		expect((await rawGet(previewUrl, `/${entry}`)).body).toContain('plugin-marker-applied')
@@ -741,11 +823,16 @@ describe('dev config reload', () => {
 		const previewUrl = new URL(server.previewUrl)
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload', events.mark())
+		const mark = events.mark()
 		await writeProject(root, {
 			'glimpse.config.mjs': "export default { title: 'Disk 2', plugins: [false] }\n",
 		})
-		await reload
+		await waitForReload(
+			events,
+			mark,
+			() => rawGet(url, '/'),
+			r => r.body.includes('<title>Disk 2</title>'),
+		)
 		const canvas = (await rawGet(previewUrl, '/canvas.html')).body
 		const [, entry] = must(/"entry":"(chunks\/[^"]*-wc-[^"]*)"/.exec(canvas))
 		expect((await rawGet(previewUrl, `/${entry}`)).body).toContain('plugin-marker-applied')
@@ -771,12 +858,17 @@ describe('dev config reload', () => {
 		const previewUrl = new URL(server.previewUrl)
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload', events.mark())
+		const mark = events.mark()
 		await writeProject(root, {
 			'glimpse.config.mjs':
 				"export default { title: 'Disk 2', plugins: [{ name: 'disk-noop' }] }\n",
 		})
-		await reload
+		await waitForReload(
+			events,
+			mark,
+			() => rawGet(url, '/'),
+			r => r.body.includes('<title>Disk 2</title>'),
+		)
 		const canvas = (await rawGet(previewUrl, '/canvas.html')).body
 		const [, entry] = must(/"entry":"(chunks\/[^"]*-wc-[^"]*)"/.exec(canvas))
 		expect((await rawGet(previewUrl, `/${entry}`)).body).toContain('plugin-marker-applied')
@@ -798,16 +890,22 @@ describe('dev config reload', () => {
 
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload', events.mark())
+		const mark = events.mark()
 		await writeProject(root, {
 			'glimpse/preview.ts':
 				"export function setup({ container }: { container: HTMLElement }) { container.dataset.preview = 'v2' }\n",
 		})
-		await reload
-
-		const updatedCanvas = (await rawGet(previewUrl, '/canvas.html')).body
-		const [, updatedRuntime] = must(/src="(chunks\/glimpse-runtime-[^"]+)"/.exec(updatedCanvas))
-		expect((await rawGet(previewUrl, `/${updatedRuntime}`)).body).toContain('v2')
+		const runtimeBody = await waitForReload(
+			events,
+			mark,
+			async () => {
+				const updatedCanvas = (await rawGet(previewUrl, '/canvas.html')).body
+				const [, updatedRuntime] = must(/src="(chunks\/glimpse-runtime-[^"]+)"/.exec(updatedCanvas))
+				return (await rawGet(previewUrl, `/${updatedRuntime}`)).body
+			},
+			body => body.includes('v2'),
+		)
+		expect(runtimeBody).toContain('v2')
 	})
 
 	it('refuses to serve files if the built dev site root or an ancestor is replaced with an outside symlink', async ({
@@ -1765,12 +1863,16 @@ describe.concurrent('dev server playground and baseline endpoints', () => {
 
 		const events = await openEvents(url)
 		await events.next(': connected')
-		const reload = events.next('event: reload', events.mark())
+		const mark = events.mark()
 		await writeProject(root, { 'glimpse/custom-renderer.ts': customRendererSource('renderer-v2') })
-		await reload
-
 		// Old ephemeral build referencing the vanished renderer chunk must be evicted.
-		expect((await rawGet(previewUrl, firstEntryUrl)).status).toBe(404)
+		const evicted = await waitForReload(
+			events,
+			mark,
+			() => rawGet(previewUrl, firstEntryUrl),
+			res => res.status === 404,
+		)
+		expect(evicted.status).toBe(404)
 		const afterReload = await openEvents(url)
 		await afterReload.next('"active":[]')
 
