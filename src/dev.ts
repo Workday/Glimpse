@@ -69,6 +69,8 @@ const MAX_EPHEMERAL_CSS_BYTES = 128 * 1024
 const MAX_EPHEMERAL_BUILD_BYTES = 16 * 1024 * 1024
 const MAX_EPHEMERAL_CACHE_BYTES = 64 * 1024 * 1024
 const MAX_ACCEPT_BODY_BYTES = 256 * 1024
+const MAX_OVERSIZED_DRAIN_BYTES = 2 * 1024 * 1024
+const OVERSIZED_DRAIN_TIMEOUT_MS = 200
 export const MAX_BASELINE_QUEUE_DEPTH = 16
 const MAX_EPHEMERAL_BUILDS = 32
 const MAX_CONCURRENT_COMPILES = 2
@@ -249,37 +251,140 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 	return proto === Object.prototype || proto === null
 }
 
+function drainRequest(req: IncomingMessage, maxDrainBytes: number): Promise<void> {
+	if (req.complete || req.destroyed || req.readableEnded || maxDrainBytes <= 0) {
+		return Promise.resolve()
+	}
+	return new Promise<void>(resolve => {
+		let drained = 0
+		let settled = false
+		const done = () => {
+			if (settled) return
+			settled = true
+			clearTimeout(timer)
+			req.off('data', onData)
+			req.off('end', done)
+			req.off('close', done)
+			req.off('error', done)
+			if (!req.readableEnded && !req.destroyed) req.pause()
+			resolve()
+		}
+		const onData = (chunk: Buffer | string) => {
+			drained += typeof chunk === 'string' ? Buffer.byteLength(chunk, 'utf8') : chunk.byteLength
+			if (drained > maxDrainBytes) done()
+		}
+		const timer = setTimeout(done, OVERSIZED_DRAIN_TIMEOUT_MS)
+		timer.unref()
+		req.on('data', onData)
+		req.once('end', done)
+		req.once('close', done)
+		req.once('error', done)
+		req.resume()
+	})
+}
+
 async function readJsonBody(
 	req: IncomingMessage,
 	maxBytes: number,
 ): Promise<
 	{ ok: true; body: Record<string, unknown> } | { ok: false; status: number; error: string }
 > {
+	const maxDrain = Math.max(maxBytes * 2, MAX_OVERSIZED_DRAIN_BYTES)
 	const rawLength = req.headers['content-length']
 	if (typeof rawLength === 'string') {
 		const declared = Number(rawLength)
 		if (Number.isFinite(declared) && declared > maxBytes) {
+			if (declared <= maxDrain) await drainRequest(req, maxDrain)
 			return { ok: false, status: 413, error: `Request body exceeds ${maxBytes} bytes` }
 		}
 	}
-	const chunks: Buffer[] = []
-	let total = 0
-	let tooLarge = false
-	for await (const chunk of req) {
-		const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8')
-		total += buf.byteLength
-		if (total > maxBytes) {
-			tooLarge = true
-			break
+	const body = await new Promise<Buffer | 'too-large'>((resolve, reject) => {
+		if (req.readableEnded) {
+			resolve(Buffer.alloc(0))
+			return
 		}
-		chunks.push(buf)
-	}
-	if (tooLarge) {
+		if (req.destroyed) {
+			reject(new Error('Request aborted before body completed'))
+			return
+		}
+		const chunks: Buffer[] = []
+		let total = 0
+		let tooLarge = false
+		let settled = false
+		let drainTimer: ReturnType<typeof setTimeout> | undefined
+		const cleanup = () => {
+			if (drainTimer !== undefined) clearTimeout(drainTimer)
+			req.off('data', onData)
+			req.off('end', onEnd)
+			req.off('close', onClose)
+			req.off('error', onError)
+		}
+		const finishTooLarge = () => {
+			if (settled) return
+			settled = true
+			cleanup()
+			if (!req.readableEnded && !req.destroyed) req.pause()
+			resolve('too-large')
+		}
+		const onData = (chunk: Buffer | string) => {
+			const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8')
+			total += buf.byteLength
+			if (!tooLarge) {
+				if (total > maxBytes) {
+					tooLarge = true
+					chunks.length = 0
+					if (total > maxDrain) {
+						finishTooLarge()
+						return
+					}
+					drainTimer = setTimeout(finishTooLarge, OVERSIZED_DRAIN_TIMEOUT_MS)
+					drainTimer.unref()
+					return
+				}
+				chunks.push(buf)
+			} else if (total > maxDrain) {
+				finishTooLarge()
+			}
+		}
+		const onEnd = () => {
+			if (settled) return
+			settled = true
+			cleanup()
+			resolve(tooLarge ? 'too-large' : Buffer.concat(chunks, total))
+		}
+		const onClose = () => {
+			if (settled) return
+			if (tooLarge) {
+				finishTooLarge()
+				return
+			}
+			if (!req.readableEnded) {
+				settled = true
+				cleanup()
+				reject(new Error('Request aborted before body completed'))
+			}
+		}
+		const onError = (err: Error) => {
+			if (settled) return
+			if (tooLarge) {
+				finishTooLarge()
+				return
+			}
+			settled = true
+			cleanup()
+			reject(err)
+		}
+		req.on('data', onData)
+		req.once('end', onEnd)
+		req.once('close', onClose)
+		req.once('error', onError)
+	})
+	if (body === 'too-large') {
 		return { ok: false, status: 413, error: `Request body exceeds ${maxBytes} bytes` }
 	}
 	let parsed: unknown
 	try {
-		parsed = JSON.parse(Buffer.concat(chunks, total).toString('utf8'))
+		parsed = JSON.parse(body.toString('utf8'))
 	} catch {
 		return { ok: false, status: 400, error: 'Request body must be valid JSON' }
 	}
