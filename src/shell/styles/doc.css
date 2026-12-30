@@ -131,6 +131,69 @@
 	font-size: var(--glimpse-text-lg);
 }
 
+.prose :where(h2, h3, h4)[id] {
+	padding-inline-end: 1.5em;
+}
+
+.heading-anchor {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.35em;
+	height: 1.35em;
+	margin-inline-start: 0.3em;
+	margin-inline-end: -1.7em;
+	border-radius: var(--glimpse-radius-sm);
+	color: var(--glimpse-ink-subtle);
+	font-family: var(--glimpse-font-mono);
+	font-size: 0.8em;
+	font-weight: 500;
+	line-height: 1;
+	text-decoration: none;
+	vertical-align: middle;
+	user-select: none;
+	opacity: 0;
+	transition:
+		opacity var(--glimpse-duration) var(--glimpse-ease),
+		color var(--glimpse-duration) var(--glimpse-ease),
+		background var(--glimpse-duration) var(--glimpse-ease);
+}
+
+.prose :where(h2, h3, h4):is(:hover, :focus-within) > .heading-anchor,
+.heading-anchor:is(:hover, :focus-visible, [data-copied='true']) {
+	opacity: 1;
+}
+
+.heading-anchor:hover,
+.heading-anchor:focus-visible {
+	background: var(--glimpse-surface-sunken);
+	color: var(--glimpse-accent-ink);
+}
+
+.heading-anchor .copy-check {
+	width: 0.95em;
+	height: 0.95em;
+}
+
+.heading-anchor[data-copied='true'] {
+	background: var(--glimpse-success-soft);
+	color: var(--glimpse-success);
+}
+
+.heading-anchor[data-copied='true'] > .heading-anchor-hash {
+	display: none;
+}
+
+@media (hover: none) {
+	.heading-anchor {
+		opacity: 0.45;
+	}
+}
+
+:root[data-glimpse-reduce-motion] .heading-anchor {
+	transition: none;
+}
+
 .prose :where(p),
 .prose :where(ul),
 .prose :where(ol),

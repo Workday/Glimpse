@@ -29,6 +29,7 @@ import {
 	HOME_PAGE,
 	LLMS_FILE,
 	SHELL_DATA_FILE,
+	SKILLS_PAGE,
 	type ShellPage,
 	docGrouping,
 	docMarkdownPathOf,
@@ -38,6 +39,7 @@ import {
 	extractDocMeta,
 	formatComponentCardMeta,
 	frameworkLabel,
+	isSkillsOverview,
 	monogram,
 	skillBadgeText,
 	skillRawPath,
@@ -312,7 +314,13 @@ function shellPage(
 	const description = (currentDoc && docDescription(currentDoc)) ?? config.description?.trim()
 	const escapedDescription = description ? escapeHtml(description) : null
 	const canonicalUrl = config.siteUrl
-		? escapeHtml(currentDoc ? `${config.siteUrl}/${docPageOf(currentDoc)}` : `${config.siteUrl}/`)
+		? escapeHtml(
+				currentDoc
+					? isSkillsOverview(currentDoc)
+						? `${config.siteUrl}/skills/`
+						: `${config.siteUrl}/${docPageOf(currentDoc)}`
+					: `${config.siteUrl}/`,
+			)
 		: null
 	const ogImageUrl = config.ogImage ? escapeHtml(config.ogImage) : null
 	const metadata = [
@@ -380,7 +388,7 @@ export function renderIndex(docs: Doc[], options: PageOptions): string {
 	const root = siteUrl(options.config, 0, '')
 	const sections = DOC_SECTIONS.map(section => ({
 		...section,
-		docs: docs.filter(d => d.kind === section.kind),
+		docs: docs.filter(d => d.kind === section.kind && !isSkillsOverview(d)),
 	})).filter(section => section.docs.length > 0)
 
 	const sectionsHtml =
@@ -544,16 +552,24 @@ ${article}</article>
 </div>
 </div>`
 	} else {
+		const skillsOverview = isSkillsOverview(doc)
+		const skillCount = docs.filter(d => d.kind === 'skill' && d.skill !== null).length
+		const hasSkillsOverview = docs.some(d => isSkillsOverview(d))
 		const docSection = DOC_SECTIONS.find(item => item.kind === doc.kind) ?? DOC_SECTIONS[0]
 		const { homeDoc, byDoc, standalone, tree } = staticCatalog(docs)
 		const sectionAnchor = docSectionId(docSection.kind)
 		const hasSectionAnchor = !homeDoc || homeDoc.headings.some(item => item.id === sectionAnchor)
-		const sectionHref = `${root}${hasSectionAnchor ? `index.html#${sectionAnchor}` : 'index.html'}`
+		const sectionHref =
+			doc.kind === 'skill' && hasSkillsOverview
+				? `${root}${SKILLS_PAGE}`
+				: `${root}${hasSectionAnchor ? `index.html#${sectionAnchor}` : 'index.html'}`
 		const description = extractDocDescription(doc.frontmatter)
-		const meta = extractDocMeta(doc.frontmatter, Boolean(doc.skill))
+		const meta = extractDocMeta(doc.frontmatter, Boolean(doc.skill || skillsOverview))
 		const eyebrowHtml = doc.skill
 			? `\n<p class="doc-eyebrow"><span class="kind-badge">${SKILL_ICON}Agent Skill</span><code class="doc-eyebrow-name">${escapeHtml(doc.skill.name)}</code></p>`
-			: ''
+			: skillsOverview
+				? `\n<p class="doc-eyebrow"><span class="kind-badge">${SKILL_ICON}Agent Skills</span><span class="doc-eyebrow-name">${skillCount} ${skillCount === 1 ? 'skill' : 'skills'}</span></p>`
+				: ''
 		const descriptionHtml = description
 			? `\n<p class="doc-description">${escapeHtml(description)}</p>`
 			: ''
@@ -564,12 +580,20 @@ ${article}</article>
 						: []),
 					`<div><dt>raw</dt><dd class="mono"><a class="source-link" href="${escapeHtml(root + skillRawPath(doc.skill.name))}">SKILL.md</a></dd></div>`,
 				]
-			: meta.map(
-					([key, value]) => `<div><dt>${escapeHtml(key)}</dt><dd>${escapeHtml(value)}</dd></div>`,
-				)
-		metaItems.push(`<div><dt>source</dt><dd class="mono">${escapeHtml(doc.relFile)}</dd></div>`)
+			: skillsOverview
+				? [
+						`<div><dt>raw</dt><dd class="mono"><a class="source-link" href="${escapeHtml(root + docMarkdownPathOf(doc))}">Markdown</a></dd></div>`,
+					]
+				: meta.map(
+						([key, value]) => `<div><dt>${escapeHtml(key)}</dt><dd>${escapeHtml(value)}</dd></div>`,
+					)
+		if (doc.relFile)
+			metaItems.push(`<div><dt>source</dt><dd class="mono">${escapeHtml(doc.relFile)}</dd></div>`)
 		const family = byDoc.get(doc.id)
-		let breadcrumb = `<a href="${escapeHtml(`${root}index.html`)}">${escapeHtml(options.config.title)}</a><span aria-hidden="true"> / </span><a href="${escapeHtml(sectionHref)}">${docSection.label}</a><span aria-hidden="true"> / </span><span aria-current="page">${escapeHtml(doc.title)}</span>`
+		const middleCrumb = skillsOverview
+			? ''
+			: `<a href="${escapeHtml(sectionHref)}">${docSection.label}</a><span aria-hidden="true"> / </span>`
+		let breadcrumb = `<a href="${escapeHtml(`${root}index.html`)}">${escapeHtml(options.config.title)}</a><span aria-hidden="true"> / </span>${middleCrumb}<span aria-current="page">${escapeHtml(doc.title)}</span>`
 		if (family || standalone.length > 1) {
 			const node = tree.byDoc.get(doc.id)
 			const i = tree.order.findIndex(item => item === node)
@@ -588,7 +612,7 @@ ${article}</article>
 <h1 class="doc-title"${titleId ? ` id="${escapeHtml(titleId)}"` : ''}>${escapeHtml(doc.title)}</h1>${descriptionHtml}
 <dl class="meta-strip">${metaItems.join('')}</dl>
 </header>`
-		const rail = renderStaticRail(doc, root)
+		const rail = renderStaticRail(doc, skillCount, root)
 		body = `<div class="doc-layout">
 <div class="doc-main">
 ${header}
@@ -648,7 +672,7 @@ function renderStaticOutline(doc: Doc) {
 	return `<nav class="doc-toc" aria-label="On this page"><div class="toc-head"><span class="panel-label">On this page</span><span class="toc-count"><b>01</b> / ${tocNumber(total)}</span></div><ol role="list">${links.join('')}</ol></nav>`
 }
 
-function renderStaticRail(doc: Doc, root: string): string {
+function renderStaticRail(doc: Doc, skillCount: number, root: string): string {
 	if (doc.skill) {
 		const { skill } = doc
 		const tokens = Math.ceil(skill.raw.toString('utf8').length / 4)
@@ -663,6 +687,21 @@ function renderStaticRail(doc: Doc, root: string): string {
 ${installHtml}
 <div class="agent-actions"><button type="button" class="button primary small agent-btn" disabled>${COPY_ICON}<span class="agent-action-label">Copy SKILL.md</span></button><a class="button small agent-btn" href="${rawHref}" target="_blank" rel="noopener">${ISOLATE_ICON}<span class="agent-action-label">Open raw SKILL.md</span></a></div>
 <div class="agent-section"><span class="agent-sublabel">Copy prompt</span><div class="agent-prompts"><button type="button" class="agent-prompt-btn" disabled>${AGENT_ICON}<span class="agent-action-label">Use this skill</span></button></div></div>
+<div class="agent-foot"><button type="button" class="agent-link" disabled><span class="status-dot" data-status="off"></span><span>Open WebMCP tools</span></button></div>
+</div>
+</aside>`
+	}
+	if (isSkillsOverview(doc)) {
+		const installHtml = doc.skillsInstall
+			? `<div class="agent-section skill-install-section"><span class="agent-sublabel">Install</span><div class="skill-install">${TERMINAL_ICON}<code class="skill-install-command mono">${escapeHtml(doc.skillsInstall)}</code></div></div>`
+			: ''
+		const rawHref = escapeHtml(root + docMarkdownPathOf(doc))
+		return `<aside class="agent-rail skill-rail" aria-label="Use these skills">
+<div class="agent-card">
+<div class="agent-head"><h2 class="panel-label">Use these skills</h2><div class="agent-focus mono">${skillCount} ${skillCount === 1 ? 'skill' : 'skills'}</div></div>
+${installHtml}
+<div class="agent-actions"><button type="button" class="button primary small agent-btn" disabled>${COPY_ICON}<span class="agent-action-label">Copy skills index</span></button><a class="button small agent-btn" href="${rawHref}" target="_blank" rel="noopener">${ISOLATE_ICON}<span class="agent-action-label">Open raw Markdown</span></a></div>
+<div class="agent-section"><span class="agent-sublabel">Copy prompt</span><div class="agent-prompts"><button type="button" class="agent-prompt-btn" disabled>${AGENT_ICON}<span class="agent-action-label">Use these skills</span></button></div></div>
 <div class="agent-foot"><button type="button" class="agent-link" disabled><span class="status-dot" data-status="off"></span><span>Open WebMCP tools</span></button></div>
 </div>
 </aside>`

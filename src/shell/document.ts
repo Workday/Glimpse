@@ -1,13 +1,23 @@
-import { DOC_SECTIONS, type ShellDoc, docSectionId, skillRawPath } from '../shell-data.js'
+import {
+	DOC_SECTIONS,
+	SKILLS_PAGE,
+	type ShellDoc,
+	docMarkdownPathOf,
+	docSectionId,
+	isSkillsOverview,
+	skillRawPath,
+} from '../shell-data.js'
 import {
 	createAgentRail,
 	createHomeAgentSplit,
 	createInstallBlock,
 	createSkillRail,
+	createSkillsOverviewRail,
 } from './agent-rail.js'
 import type { AgentAction, Ctx } from './context.js'
-import { copyButtons, h, icon } from './dom.js'
+import { copyButtons, copyText, h, icon } from './dom.js'
 import { editorActionTitle } from './editor.js'
+import { prefersReducedMotion } from './focus.js'
 import { buildTocEntries, trackOutline } from './outline.js'
 import type { SpecimenSourceLoader } from './sources.js'
 import { activateDeferredFrame, createSpecimen, isDeferredFrame } from './specimen.js'
@@ -204,6 +214,9 @@ export function renderDoc(
 
 	const isHome = doc.kind === 'home'
 	const skill = doc.kind === 'skill' ? doc.skill : null
+	const skillsOverview = isSkillsOverview(doc)
+	const skillCount = ctx.data.docs.filter(d => d.kind === 'skill' && d.skill !== null).length
+	const hasSkillsOverview = ctx.data.docs.some(d => isSkillsOverview(d))
 	const ssrLayout = docView.querySelector<HTMLElement>(':scope > .doc-layout')
 	const ssrMain = ssrLayout?.querySelector<HTMLElement>(':scope > .doc-main') ?? null
 	const reuseDocShell =
@@ -284,9 +297,13 @@ export function renderDoc(
 		const homeDoc = ctx.data.docs.find(item => item.kind === 'home')
 		const sectionAnchor = docSectionId(docSection.kind)
 		const hasSectionAnchor = !homeDoc || homeDoc.headings.some(item => item.id === sectionAnchor)
-		const sectionHref = ctx.url(hasSectionAnchor ? `index.html#${sectionAnchor}` : 'index.html')
+		const sectionHref =
+			doc.kind === 'skill' && hasSkillsOverview
+				? ctx.url(SKILLS_PAGE)
+				: ctx.url(hasSectionAnchor ? `index.html#${sectionAnchor}` : 'index.html')
 		const sourceItem = (key: string) =>
 			h('div', null, h('dt', null, key), h('dd', { class: 'mono' }, makeSourceButton(doc.file, '')))
+		const headerInstall = skill?.install ?? (skillsOverview ? (doc.skillsInstall ?? null) : null)
 		const header = h(
 			'header',
 			{ class: 'doc-header', 'data-kind': doc.kind },
@@ -295,8 +312,12 @@ export function renderDoc(
 				{ class: 'breadcrumb mono', 'aria-label': 'Breadcrumb' },
 				h('a', { href: ctx.url('index.html') }, ctx.data.title),
 				h('span', { 'aria-hidden': 'true' }, ' / '),
-				h('a', { href: sectionHref }, docSection.label),
-				h('span', { 'aria-hidden': 'true' }, ' / '),
+				skillsOverview
+					? null
+					: [
+							h('a', { href: sectionHref }, docSection.label),
+							h('span', { 'aria-hidden': 'true' }, ' / '),
+						],
 				h('span', { 'aria-current': 'page' }, doc.title),
 			),
 			skill
@@ -306,10 +327,21 @@ export function renderDoc(
 						h('span', { class: 'kind-badge' }, icon('skill'), 'Agent Skill'),
 						h('code', { class: 'doc-eyebrow-name' }, skill.name),
 					)
-				: null,
+				: skillsOverview
+					? h(
+							'p',
+							{ class: 'doc-eyebrow' },
+							h('span', { class: 'kind-badge' }, icon('skill'), 'Agent Skills'),
+							h(
+								'span',
+								{ class: 'doc-eyebrow-name' },
+								`${skillCount} ${skillCount === 1 ? 'skill' : 'skills'}`,
+							),
+						)
+					: null,
 			h('h1', { class: 'doc-title', id: titleId }, doc.title),
 			doc.description ? h('p', { class: 'doc-description' }, doc.description) : null,
-			skill?.install ? createInstallBlock(skill.install, 'doc-skill-install', cleanups).el : null,
+			headerInstall ? createInstallBlock(headerInstall, 'doc-skill-install', cleanups).el : null,
 			h(
 				'dl',
 				{ class: 'meta-strip' },
@@ -333,10 +365,27 @@ export function renderDoc(
 								),
 							),
 						]
-					: doc.meta.map(([key, value]) =>
-							h('div', null, h('dt', null, key), h('dd', null, value)),
-						),
-				sourceItem('source'),
+					: skillsOverview
+						? [
+								h(
+									'div',
+									null,
+									h('dt', null, 'raw'),
+									h(
+										'dd',
+										{ class: 'mono' },
+										h(
+											'a',
+											{ class: 'source-link', href: ctx.url(docMarkdownPathOf(doc)) },
+											'Markdown',
+										),
+									),
+								),
+							]
+						: doc.meta.map(([key, value]) =>
+								h('div', null, h('dt', null, key), h('dd', null, value)),
+							),
+				doc.file ? sourceItem('source') : null,
 			),
 		)
 		if (reuseDocShell) {
@@ -361,13 +410,16 @@ export function renderDoc(
 		? null
 		: skill
 			? createSkillRail(ctx, doc, skill, cleanups)
-			: createAgentRail(ctx, doc, article, cleanups, () =>
-					sourceLoader.isDocLoaded(doc.id) ? undefined : sourceLoader.loadDocSources(doc.id),
-				)
+			: skillsOverview
+				? createSkillsOverviewRail(ctx, doc, cleanups)
+				: createAgentRail(ctx, doc, article, cleanups, () =>
+						sourceLoader.isDocLoaded(doc.id) ? undefined : sourceLoader.loadDocSources(doc.id),
+					)
 
 	const {
 		outline,
 		syncOutline,
+		selectSectionById,
 		clearPending,
 		releasePending,
 		focusTarget,
@@ -375,6 +427,7 @@ export function renderDoc(
 		stepSection,
 		hasSections,
 	} = trackOutline(ctx, doc, tocEntries, agentRail, stage, docView, cleanups, isWorkbenchGuarded)
+	enhanceHeadingAnchors(article, ctx, cleanups, selectSectionById)
 	const aside = agentRail ? h('div', { class: 'doc-aside' }, outline?.el, agentRail.el) : null
 	let layout: HTMLElement
 	if (reuseDocShell && aside) {
@@ -401,6 +454,85 @@ export function renderDoc(
 		resetFocusOutline,
 		stepSection,
 		hasSections,
+	}
+}
+
+function enhanceHeadingAnchors(
+	article: HTMLElement,
+	ctx: Ctx,
+	cleanups: (() => void)[],
+	selectSectionById: (id: string) => boolean,
+): void {
+	const headings = [...article.querySelectorAll<HTMLElement>('h2[id], h3[id], h4[id]')].filter(
+		heading => !heading.closest('.specimen') && !heading.querySelector('.heading-anchor'),
+	)
+	if (headings.length === 0) return
+	const status = h('span', { class: 'sr-only', role: 'status' })
+	article.append(status)
+	const timers = new Set<ReturnType<typeof setTimeout>>()
+	cleanups.push(() => {
+		for (const timer of timers) clearTimeout(timer)
+		timers.clear()
+	})
+	for (const heading of headings) {
+		const id = heading.id
+		if (!id) continue
+		const label = heading.textContent?.replace(/\s+/g, ' ').trim() || id
+		const hash = `#${encodeURIComponent(id)}`
+		const check = icon('check')
+		check.classList.add('copy-check')
+		let resetTimer: ReturnType<typeof setTimeout> | undefined
+		const anchor = h(
+			'a',
+			{
+				class: 'heading-anchor',
+				href: hash,
+				'aria-label': `Copy link to ${label}`,
+				title: 'Copy link to section',
+				onclick: (event: Event) => {
+					if (
+						event instanceof MouseEvent &&
+						(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
+					) {
+						return
+					}
+					event.preventDefault()
+					const permalink = new URL(hash, location.href).href
+					if (!selectSectionById(id)) {
+						if (location.hash !== hash) history.pushState(history.state, '', hash)
+						heading.scrollIntoView({
+							block: 'start',
+							behavior: prefersReducedMotion(ctx.store) ? 'instant' : 'smooth',
+						})
+					}
+					void (async () => {
+						try {
+							await copyText(permalink)
+						} catch {
+							if (status.isConnected) status.textContent = 'Could not copy link to clipboard'
+							return
+						}
+						if (!anchor.isConnected) return
+						anchor.dataset['copied'] = 'true'
+						status.textContent = `Link to ${label} copied to clipboard`
+						if (resetTimer !== undefined) {
+							clearTimeout(resetTimer)
+							timers.delete(resetTimer)
+						}
+						const timer = setTimeout(() => {
+							delete anchor.dataset['copied']
+							timers.delete(timer)
+							resetTimer = undefined
+						}, 1400)
+						resetTimer = timer
+						timers.add(timer)
+					})()
+				},
+			},
+			h('span', { class: 'heading-anchor-hash', 'aria-hidden': 'true' }, '#'),
+			check,
+		)
+		heading.append(anchor)
 	}
 }
 

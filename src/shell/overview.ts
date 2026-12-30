@@ -5,6 +5,7 @@ import {
 	docPageOf,
 	docSectionId,
 	formatComponentCardMeta,
+	isSkillsOverview,
 	skillBadgeText,
 } from '../shell-data.js'
 import type { Ctx } from './context.js'
@@ -44,7 +45,7 @@ export function renderOverview(ctx: Ctx): HTMLElement {
 		)
 	const sections = DOC_SECTIONS.map(section => ({
 		...section,
-		docs: data.docs.filter(doc => doc.kind === section.kind),
+		docs: data.docs.filter(doc => doc.kind === section.kind && !isSkillsOverview(doc)),
 	})).filter(section => section.docs.length > 0)
 	return h(
 		'div',

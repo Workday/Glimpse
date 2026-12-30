@@ -159,3 +159,7 @@ export function installCommand(skill: Skill, source: string | null): string | nu
 	if (declared) return declared
 	return source === null ? null : `npx skills add ${source} --skill ${skill.name}`
 }
+
+export function repoInstallCommand(source: string | null): string | null {
+	return source === null ? null : `npx skills add ${source}`
+}

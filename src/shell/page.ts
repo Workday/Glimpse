@@ -2,7 +2,12 @@ import { isObject } from '../util.js'
 import { normalizeBasePath } from '../base-path.js'
 import { isId } from '../ids.js'
 import { isHttpOrigin } from '../runtime/protocol.js'
-import { type ShellData, type ShellPage, isHomePromptPreset } from '../shell-data.js'
+import {
+	SKILLS_OVERVIEW_ID,
+	type ShellData,
+	type ShellPage,
+	isHomePromptPreset,
+} from '../shell-data.js'
 import { isValidEditorRoot } from './editor.js'
 
 const isSlug = isId
@@ -136,7 +141,11 @@ export function isShellData(value: unknown): value is ShellData {
 		)
 			return false
 		if (doc['kind'] === 'skill') {
-			if (!isSkill(doc['skill'])) return false
+			if (doc['id'] === SKILLS_OVERVIEW_ID) {
+				if (doc['skill'] !== null) return false
+				if (doc['skillsInstall'] !== undefined && !isOptionalText(doc['skillsInstall']))
+					return false
+			} else if (!isSkill(doc['skill'])) return false
 		} else if (doc['kind'] === 'home') {
 			if (!isHome(doc['home'])) return false
 		} else if (doc['kind'] !== 'component') {

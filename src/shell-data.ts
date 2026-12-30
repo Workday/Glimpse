@@ -12,14 +12,24 @@ export const MANIFEST_FILE = 'glimpse-manifest.json'
 export const LLMS_FILE = 'llms.txt'
 export const HOME_PAGE = 'index.html'
 export const HOME_MARKDOWN_PATH = 'index.md'
+export const SKILLS_OVERVIEW_ID = 'skills--overview'
+export const SKILLS_PAGE = 'skills/index.html'
+export const SKILLS_MARKDOWN_PATH = 'skills/index.md'
+
+export const isSkillsOverview = (doc: { id: string; kind: DocKind }) =>
+	doc.kind === 'skill' && doc.id === SKILLS_OVERVIEW_ID
 
 export const docPage = (docId: string) => `docs/${docId}.html`
 export const docMarkdownPath = (docId: string) => `docs/${docId}.md`
 export const docSourcePath = (docId: string) => `sources/${docId}.json`
 export const docPageOf = (doc: { id: string; kind: DocKind }) =>
-	doc.kind === 'home' ? HOME_PAGE : docPage(doc.id)
+	doc.kind === 'home' ? HOME_PAGE : isSkillsOverview(doc) ? SKILLS_PAGE : docPage(doc.id)
 export const docMarkdownPathOf = (doc: { id: string; kind: DocKind }) =>
-	doc.kind === 'home' ? HOME_MARKDOWN_PATH : docMarkdownPath(doc.id)
+	doc.kind === 'home'
+		? HOME_MARKDOWN_PATH
+		: isSkillsOverview(doc)
+			? SKILLS_MARKDOWN_PATH
+			: docMarkdownPath(doc.id)
 export const skillRawPath = (name: string) => `skills/${name}/SKILL.md`
 export const SHELL_DATA_SCHEMA = 1
 
@@ -134,6 +144,7 @@ export interface ShellDoc {
 	meta: [string, string][]
 	examples: string[]
 	skill: ShellSkill | null
+	skillsInstall?: string | null
 	home?: ShellHome | null
 }
 
@@ -269,7 +280,7 @@ export function createShellData(
 			page: docPageOf(doc),
 			headings: doc.headings,
 			...docGrouping(doc.frontmatter),
-			meta: extractDocMeta(doc.frontmatter, Boolean(skill || home)),
+			meta: extractDocMeta(doc.frontmatter, Boolean(skill || home || isSkillsOverview(doc))),
 			examples: doc.examples.map(e => e.id),
 			skill: skill && {
 				name: skill.name,
@@ -282,6 +293,7 @@ export function createShellData(
 					.map(([key, value]): [string, string] => [key, value.trim()]),
 				source: skill.raw.toString('utf8'),
 			},
+			...(doc.skillsInstall !== undefined ? { skillsInstall: doc.skillsInstall } : {}),
 			...(home
 				? {
 						home: {

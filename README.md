@@ -205,12 +205,19 @@ Relative Markdown image links (`![Anatomy](./anatomy.png)`) inside `.glimpse.md`
 files are validated inside the project root, content-hashed into `assets/`, and rewritten
 automatically.
 
-### Agent Skills docs (`skills/*/SKILL.md`)
+### Agent Skills docs (`skills/*/SKILL.md` and `skills/index.glimpse.md`)
 
 Project skill publishing is off by default. Set `skills: true` in `glimpse.config.ts` to publish
 `skills/*/SKILL.md`, or supply a glob or array of globs to select files. Each file needs a YAML
 frontmatter `name` matching its parent folder and a `description`. Glimpse exposes the rendered
-pages and raw files through the sidebar and WebMCP tools.
+pages and raw files through the sidebar and WebMCP tools, and automatically generates a shareable
+Skills overview page at `skills/index.html` (and `skills/index.md`, listed as **Overview** under
+**Skills** in the sidebar). To customize that landing page, place `skills/index.glimpse.md` in the
+project root—it supports `glimpse-catalog` fences and optional single-line `install` frontmatter
+(pass `install: ""` to hide the auto-detected repo install command).
+
+Doc section headings (`h2`–`h4`) also display a hoverable `#` anchor link that updates the URL hash
+and copies the section permalink to the clipboard.
 
 ### Custom homepage (`index.glimpse.md` and `glimpse-catalog`)
 

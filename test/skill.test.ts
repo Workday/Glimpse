@@ -298,5 +298,141 @@ describe('skills build, link resolution, and dev serving', () => {
 		await writeProject(root, { 'skills/live-skill/SKILL.md': updated })
 		await reload
 		expect((await httpGet(url, '/skills/live-skill/SKILL.md')).body).toBe(updated)
+
+		const skillsRedirect = await httpGet(url, '/skills')
+		expect(skillsRedirect.status).toBe(302)
+		expect(skillsRedirect.headers['location']).toBe('/skills/')
+		const skillsPage = await httpGet(url, '/skills/')
+		expect(skillsPage.status).toBe(200)
+		expect(skillsPage.headers['content-type']).toBe('text/html; charset=utf-8')
+		expect(skillsPage.body).toContain('live-skill')
+	})
+
+	it('emits an auto-generated shareable skills/index.html and skills/index.md when skills exist', async () => {
+		const root = await createProject({
+			...BUTTON_PROJECT,
+			'package.json': JSON.stringify({ repository: 'https://github.com/acme/ui' }),
+			'glimpse.config.mjs':
+				"export default { title: 'Acme UI', siteUrl: 'https://docs.acme.test', skills: true }",
+			'skills/table-tips/SKILL.md':
+				'---\nname: table-tips\ndescription: Build accessible data tables.\n---\n\n# Table tips\n',
+		})
+		const config = await loadConfig({ root })
+		await build(config)
+
+		const html = await readFile(path.join(config.outDir, 'skills/index.html'), 'utf8')
+		expect(html).toContain('<title>Skills · Acme UI</title>')
+		expect(html).toContain('<link rel="canonical" href="https://docs.acme.test/skills/">')
+		expect(html).toContain('<link rel="alternate" type="text/markdown" href="../skills/index.md">')
+		expect(html).toContain('data-catalog-kind="skill"')
+		expect(html).toContain('href="../docs/skill-table-tips.html"')
+		expect(html).toContain('npx skills add acme/ui')
+		expect(html).not.toContain('<dt>source</dt>')
+
+		const md = await readFile(path.join(config.outDir, 'skills/index.md'), 'utf8')
+		expect(md).toContain('# Skills')
+		expect(md).toContain('- Install: `npx skills add acme/ui`')
+		expect(md).toContain(
+			'- [Table tips](../docs/skill-table-tips.md): Build accessible data tables.',
+		)
+		expect(md).not.toContain('- Source:')
+
+		const indexHtml = await readFile(path.join(config.outDir, 'index.html'), 'utf8')
+		expect(indexHtml).toContain('href="docs/skill-table-tips.html"')
+		expect(indexHtml).not.toContain('class="card" href="skills/index.html"')
+	})
+
+	it('supports an authored skills/index.glimpse.md override without duplicating it as a component doc', async () => {
+		const root = await createProject({
+			...BUTTON_PROJECT,
+			'glimpse.config.mjs':
+				"export default { title: 'Acme UI', include: ['**/*.glimpse.md'], skills: true }",
+			'skills/index.glimpse.md': [
+				'---',
+				'title: Agent Skills',
+				'description: Curated workflows for Acme UI.',
+				'install: npx skills add acme/custom',
+				'---',
+				'',
+				'## Included skills',
+				'',
+				'```glimpse-catalog',
+				'kind: skill',
+				'layout: compact',
+				'```',
+				'',
+				'See [Button](../docs/button.glimpse.md).',
+			].join('\n'),
+			'skills/table-tips/SKILL.md':
+				'---\nname: table-tips\ndescription: Build accessible data tables.\n---\n\n# Table tips\n',
+		})
+		const config = await loadConfig({ root })
+		const project = await loadProject(config)
+		expect(project.docs.filter(d => d.kind === 'component')).toHaveLength(1)
+		await build(config)
+
+		const html = await readFile(path.join(config.outDir, 'skills/index.html'), 'utf8')
+		expect(html).toContain('<title>Agent Skills · Acme UI</title>')
+		expect(html).toContain('Curated workflows for Acme UI.')
+		expect(html).toContain('npx skills add acme/custom')
+		expect(html).toContain('data-catalog-layout="compact"')
+		expect(html).toContain('href="../docs/docs-button.html"')
+		expect(html).toContain('<dt>source</dt><dd class="mono">skills/index.glimpse.md</dd>')
+
+		const md = await readFile(path.join(config.outDir, 'skills/index.md'), 'utf8')
+		expect(md).toContain('# Agent Skills')
+		expect(md).toContain('- Install: `npx skills add acme/custom`')
+		expect(md).toContain('- Source: `skills/index.glimpse.md`')
+		expect(md).toContain('See [Button](../docs/docs-button.md).')
+		expect(md).toContain(
+			'- [Table tips](../docs/skill-table-tips.md): Build accessible data tables.',
+		)
+	})
+
+	it('avoids id collision with root skills.glimpse.md, respects basePath, resolves homepage links, and validates overview install frontmatter', async () => {
+		const root = await createProject({
+			...BUTTON_PROJECT,
+			'glimpse.config.mjs':
+				"export default { title: 'Acme UI', basePath: '/acme/', include: ['**/*.glimpse.md'], skills: true }",
+			'index.glimpse.md': '# Home\n\nBrowse [all skills](./skills/index.html).\n',
+			'skills.glimpse.md': '# Skills Component\n\nA regular component doc named skills.\n',
+			'skills/table-tips/SKILL.md':
+				'---\nname: table-tips\ndescription: Build accessible data tables.\n---\n\n# Table tips\n',
+		})
+		const config = await loadConfig({ root })
+		await build(config)
+
+		const homeHtml = await readFile(path.join(config.outDir, 'index.html'), 'utf8')
+		expect(homeHtml).toContain('href="/acme/skills/index.html"')
+		const homeMd = await readFile(path.join(config.outDir, 'index.md'), 'utf8')
+		expect(homeMd).toContain('[all skills](/acme/skills/index.md)')
+		const skillsMd = await readFile(path.join(config.outDir, 'skills/index.md'), 'utf8')
+		expect(skillsMd).toContain('- [Table tips](/acme/docs/skill-table-tips.md):')
+		const llms = await readFile(path.join(config.outDir, 'llms.txt'), 'utf8')
+		expect(llms).toContain('- [Skills Overview](/acme/skills/index.md):')
+
+		// Authored overview with zero skills and empty install string hides install block
+		const emptyRoot = await createProject({
+			...BUTTON_PROJECT,
+			'package.json': JSON.stringify({ repository: 'https://github.com/acme/ui' }),
+			'glimpse.config.mjs': "export default { title: 'Acme UI', skills: true }",
+			'skills/index.glimpse.md':
+				'---\ntitle: Skills\ninstall: ""\n---\n\n```glimpse-catalog\nkind: skill\n```\n',
+		})
+		const emptyConfig = await loadConfig({ root: emptyRoot })
+		await build(emptyConfig)
+		const emptyHtml = await readFile(path.join(emptyConfig.outDir, 'skills/index.html'), 'utf8')
+		expect(emptyHtml).toContain('No skills found.')
+		expect(emptyHtml).not.toContain('npx skills add acme/ui')
+
+		// Invalid multi-line install frontmatter fails cleanly
+		const badRoot = await createProject({
+			...BUTTON_PROJECT,
+			'glimpse.config.mjs': "export default { title: 'Acme UI', skills: true }",
+			'skills/index.glimpse.md': '---\ninstall: |\n  line one\n  line two\n---\n\n# Skills\n',
+		})
+		await expect(loadProject(await loadConfig({ root: badRoot }))).rejects.toThrow(
+			/Invalid skills overview frontmatter: "install" must be a single-line string/,
+		)
 	})
 })

@@ -163,9 +163,11 @@ filter: keyboard
 
 Project skill publishing is off by default (`skills: false`). Set `skills: true` in
 `glimpse.config.ts` to publish `skills/*/SKILL.md` (or pass a glob or array of globs) under a
-**Skills** section with rendered docs, a raw `SKILL.md` download, and WebMCP discovery
-(`glimpse_list_skills`, `glimpse_get_skill`). Frontmatter requires `name` (matching the parent
-directory) and `description`.
+**Skills** section with rendered docs, an auto-generated shareable overview at `skills/index.html`
+and `skills/index.md`, a raw `SKILL.md` download, and WebMCP discovery (`glimpse_list_skills`,
+`glimpse_get_skill`). Place `skills/index.glimpse.md` to override the overview page (supports
+`glimpse-catalog` fences and optional single-line `install` frontmatter). Frontmatter on `SKILL.md`
+requires `name` (matching the parent directory) and `description`.
 
 ### Custom homepage (`index.glimpse.md` and `glimpse-catalog`)
 

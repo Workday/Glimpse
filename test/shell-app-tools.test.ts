@@ -20,6 +20,7 @@ import {
 	app,
 	asArray,
 	asRecord,
+	buildSite,
 	captureClipboard,
 	data,
 	fakeWindow,
@@ -717,6 +718,7 @@ describe('skill pages', () => {
 			]),
 		).toEqual([
 			['button', undefined],
+			['skills/overview', 'Overview'],
 			['skills/form-recipes', 'Skills'],
 			['skills/table-recipes', 'Skills'],
 		])
@@ -829,7 +831,11 @@ describe('skill pages', () => {
 
 		const groups = commandGroups(buildCommands(ctx))
 		expect([...groups.keys()].slice(0, 3)).toEqual(['Components', 'Skills', 'Use this skill'])
-		expect(groups.get('Skills')).toEqual(['doc:skill-form-recipes', 'doc:skill-table-recipes'])
+		expect(groups.get('Skills')).toEqual([
+			'doc:skills--overview',
+			'doc:skill-form-recipes',
+			'doc:skill-table-recipes',
+		])
 		expect(groups.get('Use this skill')).toEqual([
 			'agent:copy-skill',
 			'agent:copy-install',
@@ -885,5 +891,126 @@ describe('skill pages', () => {
 			install: 'npx skills add acme/forms',
 		})
 		expect(skill['content']).toContain('metadata:\n  install: npx skills add acme/forms')
+	})
+
+	it('hydrates skills/index.html with skill catalog cards and Use these skills rail', async () => {
+		const { ctx } = await open('skills/index.html')
+		const header = must(document.querySelector('.doc-header'))
+		expect(header.querySelector('.kind-badge')?.textContent).toBe('Agent Skills')
+		expect(header.querySelector('.doc-eyebrow-name')?.textContent).toBe('2 skills')
+		expect(header.querySelector('.doc-title')?.textContent).toBe('Skills')
+		expect(header.querySelectorAll('.meta-strip dt')).toHaveLength(1)
+		expect(header.querySelector('.meta-strip dt')?.textContent).toBe('raw')
+
+		const cards = [...document.querySelectorAll('.glimpse-catalog .card')]
+		expect(cards.map(card => card.querySelector('.card-title')?.textContent)).toEqual([
+			'form-recipes',
+			'Table recipes',
+		])
+
+		const rail = must(document.querySelector('.skill-rail'))
+		expect(rail.getAttribute('aria-label')).toBe('Use these skills')
+		expect(rail.querySelector('.agent-focus')?.textContent).toBe('2 skills')
+		expect(rail.querySelector('a[data-doc-raw]')?.getAttribute('href')).toBe('../skills/index.md')
+
+		must(rail.querySelector<HTMLButtonElement>('.agent-btn.primary')).click()
+		await vi.waitFor(() => expect(copied.length).toBeGreaterThan(0))
+		expect(copied.at(-1)).toContain('# Skills')
+		expect(copied.at(-1)).toContain('Table recipes')
+
+		runCommand(ctx, 'agent:prompt-use-skills')
+		await Promise.resolve()
+		const prompt = must(copied.at(-1))
+		expect(prompt).toContain('glimpse_list_skills()')
+		expect(prompt).toContain('`table-recipes`')
+		expect(prompt).toContain('`form-recipes`')
+
+		// WebMCP drawer prompt on Skills overview targets skill tools, not an empty component prompt
+		ctx.openDrawer('webmcp')
+		const webmcpPrompt = must(document.querySelector('.drawer .prompt-text')).textContent
+		expect(webmcpPrompt).toContain('glimpse_list_skills()')
+		expect(webmcpPrompt).toContain('glimpse_get_skill')
+		expect(webmcpPrompt).not.toContain('Skills ()')
+	})
+
+	it('adds hoverable # heading anchor links on h2-h4 that update the hash and copy permalinks without polluting markdown', async () => {
+		const root = await createProject({
+			...BUTTON_PROJECT,
+			'docs/button.glimpse.md': [
+				'# Button',
+				'',
+				'## Usage',
+				'',
+				'### Variants',
+				'',
+				'#### Ghost',
+				'',
+				'##### Fine print',
+				'',
+				'###### Footnote',
+				'',
+				'```glimpse',
+				'src: ./examples/Basic',
+				'title: Basic',
+				'```',
+			].join('\n'),
+		})
+		const [headingSite, headingData] = await buildSite(root)
+		const prevSite = skillSite
+		const prevData = skillData
+		setActiveSite(headingSite, headingData)
+		try {
+			const { ctx } = await open('docs/docs-button.html')
+			const article = must(document.querySelector<HTMLElement>('#glimpse-doc'))
+			expect(document.querySelector('h1 .heading-anchor')).toBeNull()
+			expect(article.querySelector('h2[id] .heading-anchor')).not.toBeNull()
+			expect(article.querySelector('h3[id] .heading-anchor')).not.toBeNull()
+			expect(article.querySelector('h4[id] .heading-anchor')).not.toBeNull()
+			expect(article.querySelector('h5 .heading-anchor')).toBeNull()
+			expect(article.querySelector('h6 .heading-anchor')).toBeNull()
+			expect(document.querySelector('.specimen-title .heading-anchor')).toBeNull()
+
+			const h2 = must(article.querySelector<HTMLElement>('h2[id]'))
+			const anchor = must(h2.querySelector<HTMLAnchorElement>('.heading-anchor'))
+			expect(anchor.getAttribute('href')).toBe(`#${encodeURIComponent(h2.id)}`)
+
+			// Modified clicks should not intercept or copy
+			anchor.dispatchEvent(
+				new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true }),
+			)
+			await Promise.resolve()
+			expect(copied).toHaveLength(0)
+
+			// Unmodified click updates URL hash, locks outline on section, copies permalink, and sets data-copied
+			anchor.click()
+			await vi.waitFor(() => expect(anchor.dataset['copied']).toBe('true'))
+			expect(location.hash).toBe(`#${encodeURIComponent(h2.id)}`)
+			expect(copied.at(-1)).toBe(new URL(`#${encodeURIComponent(h2.id)}`, location.href).href)
+			expect(
+				document
+					.querySelector(`.doc-toc a[href="#${encodeURIComponent(h2.id)}"]`)
+					?.getAttribute('aria-current'),
+			).toBe('location')
+
+			// Clicking a lower h3 heading also locks the outline to that heading
+			const h3 = must(article.querySelector<HTMLElement>('h3[id]'))
+			const h3Anchor = must(h3.querySelector<HTMLAnchorElement>('.heading-anchor'))
+			h3Anchor.click()
+			await vi.waitFor(() => expect(h3Anchor.dataset['copied']).toBe('true'))
+			expect(
+				document
+					.querySelector(`.doc-toc a[href="#${encodeURIComponent(h3.id)}"]`)
+					?.getAttribute('aria-current'),
+			).toBe('location')
+
+			// Fallback doc markdown builder never leaks '#' into headings
+			const md = buildDocMarkdown(must(ctx.doc), article, ctx, { includeLive: false })
+			expect(md).toContain('## Usage')
+			expect(md).toContain('### Variants')
+			expect(md).toContain('#### Ghost')
+			expect(md).not.toMatch(/^#{2,4} .*#$/m)
+		} finally {
+			setActiveSite(prevSite, prevData)
+		}
 	})
 })

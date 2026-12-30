@@ -319,12 +319,14 @@
 	gap: var(--glimpse-space-4);
 }
 
+.glimpse-catalog .card,
 .home-body .card {
 	transition:
 		border-color var(--glimpse-duration) var(--glimpse-ease),
 		box-shadow var(--glimpse-duration) var(--glimpse-ease);
 }
 
+.glimpse-catalog .card:hover,
 .home-body .card:hover {
 	box-shadow: var(--glimpse-shadow-sm);
 }

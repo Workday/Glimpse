@@ -522,7 +522,7 @@ describe('WebMCP ergonomics, token lookup, in-place sandbox updates, and eager b
 		expect(document.querySelector('.doc-layout.home')).not.toBeNull()
 		expect(document.querySelector('.agent-rail')).toBeNull()
 		expect(document.querySelector('.brand')?.getAttribute('aria-current')).toBe('page')
-		expect(document.querySelectorAll('.nav-doc')).toHaveLength(2)
+		expect(document.querySelectorAll('.nav-doc')).toHaveLength(3)
 		expect(document.querySelectorAll('.nav-home')).toHaveLength(1)
 		expect(document.querySelector('.doc-aside, .doc-toc, .doc-outline-inline')).toBeNull()
 		const firstNav = document.querySelector<HTMLAnchorElement>('.nav-doc')
