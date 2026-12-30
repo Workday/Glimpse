@@ -144,8 +144,9 @@ and `audit` write it to the site output directory.
 Project skill publishing defaults to `skills: false`. Set `skills: true` to discover
 `skills/*/SKILL.md`, or supply a glob or an array of globs to select files. Each skill needs a
 frontmatter `name` matching its parent directory and a `description`. The build publishes a rendered
-page and the original file. Independently, `glimpse skill` prints the package's own
-`skills/glimpse/SKILL.md`.
+page, the original file, and a shareable Skills overview page at `skills/index.html` (plus
+`skills/index.md`), which can be customized with an authored `skills/index.glimpse.md`.
+Independently, `glimpse skill` prints the package's own `skills/glimpse/SKILL.md`.
 
 ## WebMCP and the preview agent
 

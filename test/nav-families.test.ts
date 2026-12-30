@@ -157,7 +157,7 @@ const checkFormNavigation = () => {
 	expect(row('skills').getAttribute('aria-expanded')).toBe('false')
 	expect(find('[aria-label="Previous doc"]').getAttribute('href')).toBe('../index.html')
 	expect(find('[aria-label="Next doc"]').getAttribute('href')).toBe('../docs/docs-editors.html')
-	expect(find('.breadcrumb').textContent).toContain('(1/14)')
+	expect(find('.breadcrumb').textContent).toContain('(1/15)')
 	expect(find('.doc-aside > nav.doc-toc').getAttribute('aria-label')).toBe('On this page')
 	expect([...find('.doc-aside').children]).toEqual([find('.doc-toc'), find('.agent-rail')])
 	expect(labels('.doc-toc .toc-text')).toEqual(['Validation', 'Constraints'])
@@ -283,8 +283,11 @@ it('filters in place, keeps groups around matches and opens the best match on En
 	filter('family:form')
 	press('Enter')
 	expect(clicks.at(-1)).toBe('form/overview')
+	filter('family:skills')
+	press('Enter')
+	expect(clicks.at(-1)).toBe('skills/overview')
 	filter('kind:skill')
-	expect(labels('.nav-doc')).toEqual(['People search'])
+	expect(labels('.nav-doc')).toEqual(['Overview', 'People search'])
 })
 
 it('moves one cursor between the filter and the tree and unwinds one step per Escape', async () => {
@@ -655,4 +658,36 @@ it('promotes h3-only docs so each heading becomes a numbered top-level section',
 		{ id: 'events', depth: 2, section: 2 },
 		{ id: 'slots', depth: 2, section: 3 },
 	])
+})
+
+const checkSkillsNav = () => {
+	expect(row('skills').getAttribute('aria-expanded')).toBe('true')
+	expect(row('skills/overview').getAttribute('aria-current')).toBe('page')
+	expect(row('skills/overview').getAttribute('aria-label')).toBe('Skills — Overview')
+	expect(row('skills/overview').firstChild?.textContent).toBe('Overview')
+	expect(paths()).toContain('skills/people-search')
+}
+
+it('gives the Skills family an Overview node at skills/overview matching component family parity', async () => {
+	app?.dispose()
+	const html = await readFile(path.join(site, 'skills', 'index.html'), 'utf8')
+	document.body.innerHTML = html.slice(html.indexOf('<body>') + 6, html.indexOf('</body>'))
+	checkSkillsNav()
+	const server = describeNav()
+	app = createApp({
+		mount: find('#glimpse-app'),
+		data,
+		page: { doc: 'skills--overview', root: '../', dataVersion: 'test' },
+		storage: localStorage,
+		fetchJson: () => Promise.resolve(null),
+		fetchText: () => readFile(path.join(site, 'skills', 'index.md'), 'utf8'),
+	})
+	checkSkillsNav()
+	expect(describeNav()).toEqual(server)
+	const assign = vi.spyOn(location, 'assign').mockImplementation(() => {})
+	expect(await app.ctx.callTool('glimpse_open_doc', { doc: 'skills/overview' })).toMatchObject({
+		ok: true,
+		result: { doc: 'skills--overview', navigating: false },
+	})
+	expect(assign).not.toHaveBeenCalled()
 })

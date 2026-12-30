@@ -1,6 +1,6 @@
 import { formatShortcut } from '@ui-sdk/web'
 import type { CanvasEnv } from '../runtime/protocol.js'
-import { DOC_SECTIONS, docPageOf } from '../shell-data.js'
+import { DOC_SECTIONS, docPageOf, isSkillsOverview } from '../shell-data.js'
 import type { Ctx } from './context.js'
 import { type IconName, detailValue, frameworkLabel, h, icon } from './dom.js'
 import { focusTabs, openFocusExample } from './focus.js'
@@ -56,7 +56,11 @@ export function buildCommands(ctx: Ctx): Command[] {
 	const { documents } = searchCatalog(data)
 	const docs = [
 		...documents.filter(entry => entry.doc.kind === 'home'),
-		...DOC_SECTIONS.flatMap(section => documents.filter(entry => entry.doc.kind === section.kind)),
+		...DOC_SECTIONS.flatMap(section =>
+			documents
+				.filter(entry => entry.doc.kind === section.kind)
+				.toSorted((a, b) => Number(isSkillsOverview(b.doc)) - Number(isSkillsOverview(a.doc))),
+		),
 	]
 	for (const { doc, target, examples: entries } of docs) {
 		const section = DOC_SECTIONS.find(s => s.kind === doc.kind)
@@ -100,12 +104,17 @@ export function buildCommands(ctx: Ctx): Command[] {
 			...target,
 			value: 'doc:' + doc.id,
 			group: section?.label ?? 'Navigation',
-			icon: doc.skill ? 'skill' : 'doc',
+			icon: doc.kind === 'skill' ? 'skill' : 'doc',
 		})
 	}
 	if (thisPage.length)
 		commands.splice(commands.filter(c => c.group === 'Pinned').length, 0, ...thisPage)
-	const agentGroup = ctx.doc?.kind === 'skill' ? 'Use this skill' : 'Use with agents'
+	const agentGroup =
+		ctx.doc?.kind === 'skill'
+			? ctx.doc.skill
+				? 'Use this skill'
+				: 'Use these skills'
+			: 'Use with agents'
 	for (const action of ctx.agentActions()) {
 		commands.push({
 			value: `agent:${action.id}`,
@@ -396,7 +405,7 @@ function recoveryCommands(ctx: Ctx, query: string): Command[] {
 		label: suggestion.label,
 		group: 'Did you mean',
 		kind: suggestion.doc?.kind ?? 'component',
-		icon: suggestion.doc?.skill ? 'skill' : suggestion.doc ? 'doc' : 'search',
+		icon: suggestion.doc?.kind === 'skill' ? 'skill' : suggestion.doc ? 'doc' : 'search',
 	}))
 }
 

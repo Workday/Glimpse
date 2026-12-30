@@ -13,6 +13,7 @@ import {
 	fencedBlock,
 	frameworkLabel,
 	inlineCode,
+	isSkillsOverview,
 	relatedMarkdown,
 } from './shell-data.js'
 import type { SpecDoc, SpecNode } from './spec-doc.js'
@@ -49,7 +50,8 @@ export function renderLlmsTxt(project: Project, config: ResolvedConfig): string 
 	const title = singleLine(config.title)
 	const home = project.docs.find(d => d.kind === 'home')
 	const components = project.docs.filter(d => d.kind === 'component')
-	const skills = project.docs.filter(d => d.kind === 'skill')
+	const skills = project.docs.filter(d => d.kind === 'skill' && d.skill !== null)
+	const skillsOverview = project.docs.find(d => isSkillsOverview(d))
 	const summary =
 		components.length > 0 && skills.length > 0
 			? `Component documentation, live examples, behavioral specifications, and agent skills for ${title}.`
@@ -74,12 +76,20 @@ export function renderLlmsTxt(project: Project, config: ResolvedConfig): string 
 		sections.push(`## Components\n\n${items.join('\n')}`)
 	}
 
-	if (skills.length > 0) {
+	if (skills.length > 0 || skillsOverview) {
 		const items = skills.map(doc => {
 			const desc = descriptionOf(doc)
 			const href = rootLink(config, docMarkdownPathOf(doc))
 			return `- [${escapeLinkLabel(doc.title)}](${href})${desc ? `: ${desc}` : ''}`
 		})
+		if (skillsOverview) {
+			const desc = descriptionOf(skillsOverview)
+			const href = rootLink(config, docMarkdownPathOf(skillsOverview))
+			const label = /\boverview$/i.test(skillsOverview.title.trim())
+				? skillsOverview.title
+				: `${skillsOverview.title} Overview`
+			items.push(`- [${escapeLinkLabel(label)}](${href})${desc ? `: ${desc}` : ''}`)
+		}
 		sections.push(`## Skills\n\n${items.join('\n')}`)
 	}
 
@@ -239,14 +249,22 @@ function rewriteMarkdownTargets(
 	return out
 }
 
-function renderCatalogMarkdown(catalog: ResolvedCatalog, config?: ResolvedConfig): string {
+function renderCatalogMarkdown(
+	catalog: ResolvedCatalog,
+	config?: ResolvedConfig,
+	depth = 0,
+): string {
 	if (catalog.docs.length === 0) {
 		return `No ${catalog.kind === 'skill' ? 'skills' : 'components'} found.`
 	}
 	return catalog.docs
 		.map(target => {
 			const mdPath = docMarkdownPathOf(target)
-			const href = config ? rootLink(config, mdPath) : `./${mdPath}`
+			const href = config?.basePath
+				? siteUrl(config, depth, mdPath)
+				: depth === 0
+					? `./${mdPath}`
+					: `${'../'.repeat(depth)}${mdPath}`
 			const desc = descriptionOf(target)
 			return `- [${escapeLinkLabel(target.title)}](${href})${desc ? `: ${desc}` : ''}`
 		})
@@ -263,6 +281,8 @@ export function renderDocMarkdown(
 		return text.endsWith('\n') ? text : `${text}\n`
 	}
 
+	const skillsOverview = isSkillsOverview(doc)
+	const depth = doc.kind === 'home' ? 0 : 1
 	const headerBlocks: string[] = [`# ${singleLine(doc.title)}`]
 	const description = descriptionOf(doc)
 	if (description) headerBlocks.push(`> ${description}`)
@@ -281,6 +301,8 @@ export function renderDocMarkdown(
 			)
 			metaLines.push(`- Actions: ${links.join(' · ')}`)
 		}
+	} else if (skillsOverview) {
+		if (doc.skillsInstall) metaLines.push(`- Install: ${inlineCode(doc.skillsInstall)}`)
 	} else {
 		const pkg = docGrouping(doc.frontmatter).package
 		if (pkg) metaLines.push(`- Package: ${inlineCode(singleLine(pkg))}`)
@@ -290,8 +312,8 @@ export function renderDocMarkdown(
 			if (formatted) metaLines.push(`- ${key}: ${formatted}`)
 		}
 	}
-	metaLines.push(`- Source: ${inlineCode(doc.relFile)}`)
-	headerBlocks.push(metaLines.join('\n'))
+	if (doc.relFile) metaLines.push(`- Source: ${inlineCode(doc.relFile)}`)
+	if (metaLines.length > 0) headerBlocks.push(metaLines.join('\n'))
 
 	const { lines: bodyLines, firstLine } = stripFrontmatterAndLeadingH1(doc.source)
 	const examplesByLine = new Map(doc.examples.map(example => [example.fence.line, example]))
@@ -338,12 +360,12 @@ export function renderDocMarkdown(
 				i = j + 1
 				continue
 			}
-			if (lang === 'glimpse-catalog' && doc.kind === 'home') {
+			if (lang === 'glimpse-catalog' && (doc.kind === 'home' || skillsOverview)) {
 				const catalog = catalogsByLine.get(sourceLine)
 				if (catalog) {
 					usedCatalogs.add(catalog)
 					if (out.length > 0 && out.at(-1) !== '') out.push('')
-					out.push(renderCatalogMarkdown(catalog, config))
+					out.push(renderCatalogMarkdown(catalog, config, depth))
 					if (j + 1 < bodyLines.length && (bodyLines[j + 1] ?? '').trim() !== '') out.push('')
 				}
 				i = j + 1
@@ -372,7 +394,7 @@ export function renderDocMarkdown(
 	for (const catalog of doc.catalogs) {
 		if (usedCatalogs.has(catalog)) continue
 		if (out.length > 0 && out.at(-1) !== '') out.push('')
-		out.push(renderCatalogMarkdown(catalog, config))
+		out.push(renderCatalogMarkdown(catalog, config, depth))
 	}
 
 	const body = out.join('\n').trim()

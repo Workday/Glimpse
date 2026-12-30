@@ -1,3 +1,4 @@
+import { isSkillsOverview } from '../../shell-data.js'
 import {
 	MCP_CONFIG,
 	buildConnectMcpPrompt,
@@ -10,6 +11,18 @@ import { section, panelHeader } from './shared.js'
 
 function agentPrompt(ctx: Ctx): string {
 	const doc = ctx.doc
+	const fallback = ctx.webmcp
+		? ''
+		: '\n\nInspect window.$glimpse.tools and run await window.$glimpse.call(tool, args) in the page.'
+	if (doc && isSkillsOverview(doc)) {
+		return (
+			[
+				`Explore the ${ctx.data.title} Agent Skills using Glimpse WebMCP tools:`,
+				'- glimpse_list_skills() to discover all published skills, install commands, and raw SKILL.md URLs',
+				'- glimpse_get_skill({ "skill": "<name>" }) to read a specific skill’s full metadata and verbatim SKILL.md',
+			].join('\n') + fallback
+		)
+	}
 	if (doc && !doc.skill) {
 		return buildWebMcpPrompt(
 			doc,
@@ -17,9 +30,6 @@ function agentPrompt(ctx: Ctx): string {
 			new URL(ctx.url(doc.page), location.href).href,
 		)
 	}
-	const fallback = ctx.webmcp
-		? ''
-		: '\n\nInspect window.$glimpse.tools and run await window.$glimpse.call(tool, args) in the page.'
 	if (doc?.skill) {
 		return (
 			[

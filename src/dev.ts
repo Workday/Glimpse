@@ -1329,6 +1329,18 @@ export async function startDevServer(options: DevServerOptions): Promise<DevServ
 			}
 		}
 		const isHtmlRoute = normalizedPath.endsWith('/') || lowerPath.endsWith('.html')
+		if (!isHtmlRoute && !path.posix.extname(normalizedPath)) {
+			const dirIndex = path.join(resolvedSiteDir, normalizedPath, 'index.html')
+			if (
+				isWithin(resolvedSiteDir, dirIndex) &&
+				(await readRegularFileInside(resolvedSiteDir, dirIndex, MAX_STATIC_FILE_BYTES))
+			) {
+				const query = req.url?.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
+				res.writeHead(302, { Location: `${normalizedPath}/${query}`, 'Cache-Control': 'no-store' })
+				res.end()
+				return
+			}
+		}
 		if (isHtmlRoute) {
 			if (isLoopbackBind && parsedHost && parsedHost.host.toLowerCase() !== canonicalShellHost) {
 				const location = canonicalRedirectTarget(shellOrigin, req.url, normalizedPath)

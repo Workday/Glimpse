@@ -13,6 +13,7 @@ import {
 	discoverDocs,
 	discoverHome,
 	discoverSkills,
+	discoverSkillsHome,
 	discoverVariants,
 } from './discover.js'
 import { GlimpseError, throwIfAborted } from './errors.js'
@@ -45,11 +46,13 @@ import {
 	HOME_PROMPT_PRESETS,
 	type HomePromptPreset,
 	LLMS_FILE,
+	SKILLS_OVERVIEW_ID,
+	SKILLS_PAGE,
 	docMarkdownPathOf,
 	docPageOf,
 	isHomePromptPreset,
 } from './shell-data.js'
-import { type Skill, installCommand, parseSkill, skillSource } from './skill.js'
+import { type Skill, installCommand, parseSkill, repoInstallCommand, skillSource } from './skill.js'
 import { type SpecDoc, extractSpecDoc } from './spec-doc.js'
 import type { YamlValue } from './yaml.js'
 
@@ -130,6 +133,7 @@ export interface Doc {
 	markdownImages: ReadonlyMap<string, string>
 	dependencies: string[]
 	skill: SkillDoc | null
+	skillsInstall?: string | null
 	home: HomeDoc | null
 }
 
@@ -161,10 +165,11 @@ export async function loadProject(
 	config: ResolvedConfig,
 	{ signal, strictLinks = true }: LoadProjectOptions = {},
 ): Promise<Project> {
-	const [componentFiles, skillFiles, homeFile] = await Promise.all([
+	const [componentFiles, skillFiles, homeFile, skillsHomeFile] = await Promise.all([
 		discoverDocs(config, signal),
 		discoverSkills(config, signal),
 		discoverHome(config, signal),
+		discoverSkillsHome(config, signal),
 	])
 	const pages = new Map<string, PageRef>([
 		...componentFiles.map((f): [string, PageRef] => [
@@ -172,6 +177,9 @@ export async function loadProject(
 			{ id: componentId(relOf(config, f)), kind: 'component' },
 		]),
 		...skillFiles.map((f): [string, PageRef] => [f, { id: skillId(f), kind: 'skill' }]),
+		...(skillsHomeFile
+			? [[skillsHomeFile, { id: SKILLS_OVERVIEW_ID, kind: 'skill' }] as [string, PageRef]]
+			: []),
 		...(homeFile
 			? [
 					[homeFile, { id: componentId(relOf(config, homeFile)), kind: 'home' }] as [
@@ -188,17 +196,27 @@ export async function loadProject(
 		source: () => (source ??= skillSource(config.root, signal)),
 	}
 	const resolveImport = createProjectTypeResolver(config.root)
-	const load = (file: string, kind: DocKind, catalogDocs?: readonly Doc[]) => {
+	const hasSkillsOverview = Boolean(skillsHomeFile || skillFiles.length > 0)
+	const load = (
+		file: string,
+		kind: DocKind,
+		catalogDocs?: readonly Doc[],
+		skillsOverview = false,
+	) => {
 		const markdownLinks = new Map<string, string>()
+		const pageRef = pages.get(file)
 		const resolveLink = linkResolver(
 			config,
 			file,
 			kind,
+			pageRef?.id ?? (skillsOverview ? SKILLS_OVERVIEW_ID : componentId(relOf(config, file))),
 			pages,
 			fragments,
 			problems,
 			strictLinks,
 			markdownLinks,
+			skillsOverview,
+			hasSkillsOverview,
 		)
 		return loadDoc(
 			file,
@@ -210,6 +228,7 @@ export async function loadProject(
 			pages,
 			resolveImport,
 			catalogDocs,
+			skillsOverview,
 		)
 	}
 	const [components, skills] = await Promise.all([
@@ -231,9 +250,21 @@ export async function loadProject(
 			a.id.localeCompare(b.id, 'en'),
 	)
 	const catalogDocs = [...components, ...sortedSkills]
-	const home = homeFile ? await load(homeFile, 'home', catalogDocs) : null
+	const skillsOverview = skillsHomeFile
+		? await load(skillsHomeFile, 'skill', catalogDocs, true)
+		: sortedSkills.length > 0
+			? createSkillsOverviewDoc(config, sortedSkills, await skillContext.source())
+			: null
 	throwIfAborted(signal)
-	const docs = [...(home ? [home] : []), ...components, ...sortedSkills]
+	const homeCatalogDocs = [...catalogDocs, ...(skillsOverview ? [skillsOverview] : [])]
+	const home = homeFile ? await load(homeFile, 'home', homeCatalogDocs) : null
+	throwIfAborted(signal)
+	const docs = [
+		...(home ? [home] : []),
+		...components,
+		...sortedSkills,
+		...(skillsOverview ? [skillsOverview] : []),
+	]
 	const byId = new Map<string, Doc>()
 	for (const doc of docs) {
 		const other = byId.get(doc.id)?.relFile
@@ -258,19 +289,55 @@ export async function loadProject(
 
 const relOf = (config: ResolvedConfig, file: string) => toPosix(path.relative(config.root, file))
 
+function createSkillsOverviewDoc(
+	config: ResolvedConfig,
+	skills: Doc[],
+	sourceRepo: string | null,
+): Doc {
+	const count = `${skills.length} Agent ${skills.length === 1 ? 'Skill' : 'Skills'}`
+	const description = `${count} for ${config.title} — installable workflows and guidelines for AI coding agents.`
+	const source = '# Skills\n\n```glimpse-catalog\nkind: skill\nlayout: grid\n```\n'
+	return {
+		id: SKILLS_OVERVIEW_ID,
+		kind: 'skill',
+		file: '',
+		relFile: '',
+		title: 'Skills',
+		frontmatter: { title: 'Skills', description },
+		source,
+		html: '<div class="glimpse-catalog-slot" data-glimpse-catalog="0"></div>\n',
+		headings: [],
+		examples: [],
+		specDocs: [],
+		catalogs: [{ line: 3, kind: 'skill', layout: 'grid', docs: skills }],
+		assets: [],
+		markdownLinks: new Map(),
+		markdownImages: new Map(),
+		dependencies: [],
+		skill: null,
+		skillsInstall: repoInstallCommand(sourceRepo),
+		home: null,
+	}
+}
+
 function linkResolver(
 	config: ResolvedConfig,
 	file: string,
 	kind: DocKind,
+	currentId: string,
 	pages: ReadonlyMap<string, PageRef>,
 	fragments: Map<string, { id: string; anchor: string }>,
 	problems: string[],
 	strict: boolean,
 	markdownLinks: Map<string, string>,
+	isSkillsOverviewDoc = false,
+	hasSkillsOverview = false,
 ): LinkResolver {
 	const docDir = path.dirname(file)
 	const relFile = relOf(config, file)
 	const depth = kind === 'home' ? 0 : 1
+	const isRawSkill = kind === 'skill' && !isSkillsOverviewDoc
+	const currentMdDir = path.posix.dirname(docMarkdownPathOf({ id: currentId, kind }))
 	const fail = (url: string, reason: string): LinkTarget | null => {
 		problems.push(`${relFile}: ${JSON.stringify(url)} ${reason}`)
 		return strict ? null : { broken: `Broken link: ${reason}` }
@@ -278,7 +345,7 @@ function linkResolver(
 	const pageHref = (rawUrl: string, target: PageRef, suffix: string) => {
 		const hash = suffix.indexOf('#')
 		const fragment = hash === -1 ? '' : suffix.slice(hash)
-		if (fragment.length > 1 && kind === 'component') {
+		if (fragment.length > 1 && (kind === 'component' || isSkillsOverviewDoc)) {
 			try {
 				fragments.set(relFile + ': ' + JSON.stringify(rawUrl), {
 					id: target.id,
@@ -289,13 +356,13 @@ function linkResolver(
 			}
 		}
 		if (rawUrl.startsWith('#') || rawUrl.startsWith('?')) return { href: rawUrl }
+		const targetMd = docMarkdownPathOf(target)
+		const relMd = path.posix.relative(currentMdDir, targetMd)
 		const mdTarget = config.basePath
-			? siteUrl(config, depth, docMarkdownPathOf(target))
-			: kind === 'home'
-				? `./${docMarkdownPathOf(target)}`
-				: target.kind === 'home'
-					? `../${docMarkdownPathOf(target)}`
-					: `./${target.id}.md`
+			? siteUrl(config, depth, targetMd)
+			: relMd.startsWith('.')
+				? relMd
+				: `./${relMd}`
 		markdownLinks.set(rawUrl, `${mdTarget}${suffix}`)
 		return { href: `${siteUrl(config, depth, docPageOf(target))}${suffix}` }
 	}
@@ -316,10 +383,22 @@ function linkResolver(
 			return current && suffix ? pageHref(url, current, suffix) : { href }
 		}
 		if (
-			kind !== 'skill' &&
+			!isRawSkill &&
 			(decoded === '../index.html' || (decoded === './index.html' && kind === 'home'))
 		)
 			return { href }
+		if (
+			!isRawSkill &&
+			hasSkillsOverview &&
+			(decoded === '../skills/index.html' ||
+				decoded === '../skills/' ||
+				(kind === 'home' &&
+					(decoded === './skills/index.html' ||
+						decoded === 'skills/index.html' ||
+						decoded === './skills/' ||
+						decoded === 'skills/')))
+		)
+			return pageHref(url, { id: SKILLS_OVERVIEW_ID, kind: 'skill' }, suffix)
 		const target = decoded.startsWith('/')
 			? path.join(config.root, decoded)
 			: path.resolve(docDir, decoded)
@@ -336,7 +415,7 @@ function linkResolver(
 		if (!isWithin(config.root, real)) return fail(url, 'resolves outside the project root')
 		const linked = pages.get(real)
 		if (linked) return pageHref(url, linked, suffix)
-		return kind === 'skill' ? { file: relOf(config, real) } : { href }
+		return isRawSkill ? { file: relOf(config, real) } : { href }
 	}
 }
 
@@ -512,7 +591,9 @@ function resolveHomeActionHref(
 			markdownHref: `${config.basePath ? siteUrl(config, 0, LLMS_FILE) : `./${LLMS_FILE}`}${fragment}`,
 		}
 	}
-	const byPage = docsByPage.get(normalized)
+	const byPage =
+		docsByPage.get(normalized) ??
+		(normalized === 'skills' || normalized === 'skills/' ? docsByPage.get(SKILLS_PAGE) : undefined)
 	if (byPage) {
 		return {
 			href: `${siteUrl(config, 0, docPageOf(byPage))}${fragment}`,
@@ -543,14 +624,16 @@ function resolveCatalogs(
 	fences: readonly CatalogFence[],
 	catalogDocs: readonly Doc[],
 ): ResolvedCatalog[] {
-	const byRelFile = new Map(catalogDocs.map(doc => [doc.relFile, doc]))
+	const byRelFile = new Map(catalogDocs.filter(doc => doc.relFile).map(doc => [doc.relFile, doc]))
 	return fences.map(fence => {
 		if (!fence.include) {
 			return {
 				line: fence.line,
 				kind: fence.kind,
 				layout: fence.layout,
-				docs: catalogDocs.filter(doc => doc.kind === fence.kind),
+				docs: catalogDocs.filter(
+					doc => doc.kind === fence.kind && (fence.kind !== 'skill' || doc.skill !== null),
+				),
 			}
 		}
 		const docs: Doc[] = []
@@ -561,7 +644,7 @@ function resolveCatalogs(
 					`Invalid glimpse-catalog block at line ${fence.line}: unknown doc "${rel}"`,
 				)
 			}
-			if (target.kind !== fence.kind) {
+			if (target.kind !== fence.kind || (fence.kind === 'skill' && target.skill === null)) {
 				throw new GlimpseError(
 					`Invalid glimpse-catalog block at line ${fence.line}: "${rel}" is a ${target.kind}, expected ${fence.kind}`,
 				)
@@ -625,6 +708,7 @@ async function loadDoc(
 	pages: ReadonlyMap<string, PageRef>,
 	resolveImport: ControlImportResolver,
 	catalogDocs: readonly Doc[] = [],
+	isSkillsOverviewDoc = false,
 ): Promise<Doc> {
 	const relFile = relOf(config, file)
 	const depth = kind === 'home' ? 0 : 1
@@ -633,8 +717,8 @@ async function loadDoc(
 		const markdown = raw.toString('utf8')
 		const docDir = path.dirname(file)
 		const parseOpts = {
-			glimpseFences: kind === 'component' || kind === 'home',
-			catalogFences: kind === 'home',
+			glimpseFences: kind === 'component' || kind === 'home' || isSkillsOverviewDoc,
+			catalogFences: kind === 'home' || isSkillsOverviewDoc,
 			resolveLink,
 		}
 		let parsed = parseMarkdown(markdown, parseOpts)
@@ -648,7 +732,7 @@ async function loadDoc(
 				resolveImage: url => rewritten.get(url) ?? safeUrl(url),
 			})
 		}
-		if (kind === 'skill') {
+		if (kind === 'skill' && !isSkillsOverviewDoc) {
 			const skill = parseSkill(parsed.frontmatter, path.basename(path.dirname(file)))
 			const install = installCommand(
 				skill,
@@ -679,8 +763,25 @@ async function loadDoc(
 			kind === 'home'
 				? validateHomeFrontmatter(parsed.frontmatter, config, pages, catalogDocs)
 				: null
-		const catalogs = kind === 'home' ? resolveCatalogs(parsed.catalogFences, catalogDocs) : []
-		const id = componentId(relFile)
+		const catalogs =
+			kind === 'home' || isSkillsOverviewDoc
+				? resolveCatalogs(parsed.catalogFences, catalogDocs)
+				: []
+		const id = isSkillsOverviewDoc ? SKILLS_OVERVIEW_ID : componentId(relFile)
+		let skillsInstall: string | null | undefined
+		if (isSkillsOverviewDoc) {
+			const rawInstall = parsed.frontmatter['install']
+			if (rawInstall !== undefined) {
+				if (typeof rawInstall !== 'string' || CONTROL_CHARS.test(rawInstall.trim())) {
+					throw new GlimpseError(
+						'Invalid skills overview frontmatter: "install" must be a single-line string',
+					)
+				}
+				skillsInstall = rawInstall.trim() || null
+			} else {
+				skillsInstall = repoInstallCommand(await skillContext.source())
+			}
+		}
 		const usedIds = new Set<string>()
 		const [examples, specDocs] = await Promise.all([
 			Promise.all(
@@ -727,7 +828,12 @@ async function loadDoc(
 			kind,
 			file,
 			relFile,
-			title: (kind === 'home' ? parsed.title?.trim() || config.title : parsed.title) ?? id,
+			title:
+				(kind === 'home'
+					? parsed.title?.trim() || config.title
+					: isSkillsOverviewDoc
+						? parsed.title?.trim() || 'Skills'
+						: parsed.title) ?? id,
 			frontmatter: parsed.frontmatter,
 			source: markdown,
 			html: parsed.html,
@@ -753,6 +859,7 @@ async function loadDoc(
 			markdownImages: rewritten,
 			dependencies,
 			skill: null,
+			...(skillsInstall !== undefined ? { skillsInstall } : {}),
 			home,
 		}
 	} catch (error) {

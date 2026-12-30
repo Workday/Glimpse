@@ -1,4 +1,4 @@
-import type { ShellDoc } from './shell-data.js'
+import { SKILLS_OVERVIEW_ID, type ShellDoc } from './shell-data.js'
 
 type NavDoc = Pick<ShellDoc, 'id' | 'title' | 'kind' | 'group' | 'package' | 'category'>
 
@@ -47,7 +47,7 @@ function familyOf<T extends NavDoc>(key: string, members: T[]): NavFamily<T> {
 	)
 	const overview =
 		key === 'skills'
-			? undefined
+			? docs.find(doc => doc.id === SKILLS_OVERVIEW_ID)
 			: (docs.find(doc => fold(doc.title) === fold(label)) ??
 				docs.find(
 					doc => fold(doc.title) === 'overview' || fold(doc.title) === fold(label) + ' overview',
@@ -243,7 +243,13 @@ export function navNodeAttrs<T extends NavDoc>(node: NavNode<T>, current: boolea
 
 /** Trailing text on a row: a group's size, or the family a flat list no longer shows. */
 export const navNodeMeta = <T>(node: NavNode<T>, flat: boolean) =>
-	node.children.length ? String(node.count) : flat ? (node.family?.label ?? null) : null
+	node.children.length
+		? String(node.count)
+		: flat
+			? node.family && fold(node.label) === fold(node.family.label)
+				? 'Overview'
+				: (node.family?.label ?? null)
+			: null
 
 export function sibling<T>(docs: T[], index: number, delta: number) {
 	return docs[(index + delta + docs.length) % docs.length]

@@ -302,6 +302,16 @@ export function trackOutline(
 	return {
 		outline,
 		syncOutline,
+		selectSectionById: (id: string) => {
+			const entry = tocEntries.find(item => item.id === id)
+			if (!entry) {
+				clearLock()
+				clearPending()
+				return false
+			}
+			selectSection(entry)
+			return true
+		},
 		clearPending,
 		releasePending,
 		focusTarget: () => dwellCandidate ?? ctx.store.get().active,

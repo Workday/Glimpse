@@ -10,9 +10,14 @@ const MAX_DEPTH = 64
 export const SKILLS_DIR = 'skills'
 export const SKILL_FILE = 'SKILL.md'
 export const HOME_FILE = 'index.glimpse.md'
+export const SKILLS_HOME_FILE = 'skills/index.glimpse.md'
 
 export const isSkillPath = (rel: string) => rel === SKILL_FILE || rel.endsWith('/' + SKILL_FILE)
 export const isHomePath = (rel: string) => rel === HOME_FILE
+export const isSkillsHomePath = (rel: string) => rel === SKILLS_HOME_FILE
+
+const skillsEnabled = (config: ResolvedConfig) =>
+	Boolean(config.skills && (config.skills === true || config.skills.length > 0))
 
 async function walk(
 	config: ResolvedConfig,
@@ -46,6 +51,7 @@ export async function discoverDocs(
 ): Promise<string[]> {
 	const include = config.include.map(globToRegExp)
 	const exclude = config.exclude.map(globToRegExp)
+	const hasSkills = skillsEnabled(config)
 	return walk(
 		config,
 		config.root,
@@ -53,6 +59,7 @@ export async function discoverDocs(
 		signal,
 		rel =>
 			!isHomePath(rel) &&
+			!(hasSkills && isSkillsHomePath(rel)) &&
 			!isSkillPath(rel) &&
 			include.some(r => r.test(rel)) &&
 			!exclude.some(r => r.test(rel)),
@@ -67,6 +74,19 @@ export async function discoverHome(
 	const exclude = config.exclude.map(globToRegExp)
 	if (exclude.some(r => r.test(HOME_FILE))) return null
 	const file = path.join(config.root, HOME_FILE)
+	if (!(await lstat(file).catch(() => null))?.isFile()) return null
+	return file
+}
+
+export async function discoverSkillsHome(
+	config: ResolvedConfig,
+	signal?: AbortSignal,
+): Promise<string | null> {
+	throwIfAborted(signal)
+	if (!skillsEnabled(config)) return null
+	const exclude = config.exclude.map(globToRegExp)
+	if (exclude.some(r => r.test(SKILLS_HOME_FILE))) return null
+	const file = path.join(config.root, SKILLS_HOME_FILE)
 	if (!(await lstat(file).catch(() => null))?.isFile()) return null
 	return file
 }

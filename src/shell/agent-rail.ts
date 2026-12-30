@@ -60,6 +60,14 @@ function formatStates(specimen: Specimen): string[] {
 const collapsedText = (el: Element | null | undefined): string =>
 	el?.textContent?.replace(/\s+/g, ' ').trim() ?? ''
 
+const headingText = (el: Element): string => {
+	const clone = el.cloneNode(true)
+	if (clone instanceof Element) {
+		for (const anchor of clone.querySelectorAll('.heading-anchor')) anchor.remove()
+	}
+	return (clone.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
 const withSource = (title: string, source: string): string =>
 	source ? `${title} (${inlineCode(source)})` : title
 
@@ -179,16 +187,17 @@ export function buildDocMarkdown(
 			continue
 		}
 		const tag = child.tagName.toLowerCase()
-		const text = child.textContent?.replace(/\s+/g, ' ').trim() ?? ''
+		const text =
+			tag === 'h2' || tag === 'h3' || tag === 'h4'
+				? headingText(child)
+				: (child.textContent?.replace(/\s+/g, ' ').trim() ?? '')
 		if (!text) continue
 		if (tag === 'h2') lines.push('', `## ${text}`)
 		else if (tag === 'h3') lines.push('', `### ${text}`)
 		else if (tag === 'h4') lines.push('', `#### ${text}`)
 		else if (tag === 'p') lines.push('', text)
 		else if (tag === 'ul' || tag === 'ol') {
-			const items = [...child.querySelectorAll(':scope > li')]
-				.map(li => li.textContent?.replace(/\s+/g, ' ').trim() ?? '')
-				.filter(Boolean)
+			const items = [...child.querySelectorAll(':scope > li')].map(headingText).filter(Boolean)
 			if (items.length > 0) lines.push('', ...items.map(item => `- ${item}`))
 		} else if (tag === 'pre') {
 			lines.push('', '```', child.textContent?.trimEnd() ?? '', '```')
@@ -513,6 +522,175 @@ export function createSkillRail(
 	return { el, setFocusedExample: () => {}, actions }
 }
 
+export function buildUseSkillsPrompt(
+	ctx: Ctx,
+	doc: ShellDoc,
+	skills: readonly (ShellDoc & { skill: ShellSkill })[],
+	rawUrl: string,
+): string {
+	const lines = [`Explore and use the ${ctx.data.title} Agent Skills for this task.`]
+	if (doc.description) lines.push('', doc.description)
+	lines.push(
+		'',
+		`Skills index: ${rawUrl}`,
+		'Start by calling glimpse_list_skills() (or reading the skills index above) and then load only the skill(s) relevant to the task with glimpse_get_skill({ skill }) or their raw SKILL.md URLs.',
+	)
+	if (doc.skillsInstall)
+		lines.push(`To install all skills for future sessions: \`${doc.skillsInstall}\``)
+	if (skills.length > 0) {
+		lines.push(
+			'',
+			'Available skills:',
+			...skills.map(entry => {
+				const raw = new URL(ctx.url(skillRawPath(entry.skill.name)), location.href).href
+				const desc = entry.description ? ` — ${entry.description}` : ''
+				return `- \`${entry.skill.name}\`${desc} (${raw})`
+			}),
+		)
+	}
+	return lines.join('\n')
+}
+
+export function createSkillsOverviewRail(
+	ctx: Ctx,
+	doc: ShellDoc,
+	cleanups: (() => void)[],
+): AgentRail {
+	const { status, makeCopyButton } = copyButtons(cleanups)
+	const skills = ctx.data.docs.filter(
+		(entry): entry is ShellDoc & { skill: ShellSkill } =>
+			entry.kind === 'skill' && entry.skill !== null,
+	)
+	const rawHref = ctx.url(docMarkdownPathOf(doc))
+	const rawUrl = () => new URL(rawHref, location.href).href
+	const fallbackIndex = () => {
+		const lines = [`# ${doc.title}`]
+		if (doc.description) lines.push('', `> ${doc.description}`)
+		if (doc.skillsInstall) lines.push('', `- Install: \`${doc.skillsInstall}\``)
+		if (skills.length > 0) {
+			lines.push(
+				'',
+				...skills.map(entry => {
+					const desc = entry.description ? `: ${entry.description}` : ''
+					return `- [${entry.title}](${new URL(ctx.url(skillRawPath(entry.skill.name)), location.href).href})${desc}`
+				}),
+			)
+		}
+		return `${lines.join('\n')}\n`
+	}
+	let published: string | null = null
+	void (async () => {
+		try {
+			const text = await ctx.fetchText(rawHref)
+			if (text.trim()) published = text
+		} catch {}
+	})()
+
+	const copyIndex = makeCopyButton(
+		'Copy skills index',
+		'copy',
+		'button primary small agent-btn',
+		() => published ?? fallbackIndex(),
+	)
+	const openRaw = h(
+		'a',
+		{
+			class: 'button small agent-btn',
+			href: rawHref,
+			target: '_blank',
+			rel: 'noopener',
+			'data-doc-raw': true,
+		},
+		icon('isolate'),
+		h('span', { class: 'agent-action-label' }, 'Open raw Markdown'),
+	)
+	const usePrompt = makeCopyButton('Use these skills', 'agent', 'agent-prompt-btn', () =>
+		buildUseSkillsPrompt(ctx, doc, skills, rawUrl()),
+	)
+	const install = doc.skillsInstall ?? null
+	const installBlock = install ? createInstallBlock(install, '', cleanups) : null
+	const openWebMcp = h(
+		'button',
+		{ type: 'button', class: 'agent-link' },
+		h('span', { class: 'status-dot', 'data-status': ctx.webmcp ? 'ok' : 'off' }),
+		h('span', null, ctx.webmcp ? 'WebMCP connected' : 'Open WebMCP tools'),
+	)
+	openWebMcp.addEventListener('click', () => ctx.openDrawer('webmcp', openWebMcp))
+
+	const countLabel = `${skills.length} ${skills.length === 1 ? 'skill' : 'skills'}`
+	const el = h(
+		'aside',
+		{ class: 'agent-rail skill-rail', 'aria-label': 'Use these skills' },
+		h(
+			'div',
+			{ class: 'agent-card' },
+			h(
+				'div',
+				{ class: 'agent-head' },
+				h('h2', { class: 'panel-label', id: 'agent-rail-title' }, 'Use these skills'),
+				h('div', { class: 'agent-focus mono' }, countLabel),
+			),
+			installBlock
+				? h(
+						'div',
+						{ class: 'agent-section skill-install-section' },
+						h('span', { class: 'agent-sublabel' }, 'Install'),
+						installBlock.el,
+					)
+				: null,
+			h('div', { class: 'agent-actions' }, copyIndex.button, openRaw),
+			h(
+				'div',
+				{ class: 'agent-section' },
+				h('span', { class: 'agent-sublabel' }, 'Copy prompt'),
+				h('div', { class: 'agent-prompts' }, usePrompt.button),
+			),
+			h('div', { class: 'agent-foot' }, openWebMcp),
+			status,
+		),
+	)
+
+	const actions = (): AgentAction[] => {
+		const list: AgentAction[] = [
+			{
+				id: 'copy-skills-index',
+				label: 'Copy skills index',
+				icon: 'copy',
+				keywords: 'agent skills markdown index overview',
+				run: copyIndex.run,
+			},
+		]
+		if (install && installBlock) {
+			list.push({
+				id: 'copy-skills-install',
+				label: `Copy install command (${install})`,
+				icon: 'terminal',
+				keywords: 'agent skills install npx add',
+				run: installBlock.run,
+			})
+		}
+		list.push(
+			{
+				id: 'open-skills-markdown',
+				label: 'Open raw Markdown',
+				icon: 'isolate',
+				keywords: 'agent skills markdown raw file new tab',
+				run: () => window.open(rawHref, '_blank', 'noopener'),
+			},
+			{
+				id: 'prompt-use-skills',
+				label: 'Copy prompt: Use these skills',
+				icon: 'agent',
+				keywords: 'agent prompt skills use overview',
+				run: usePrompt.run,
+			},
+		)
+		return list
+	}
+
+	return { el, setFocusedExample: () => {}, actions }
+}
+
 export const MCP_CONFIG = `{
   "mcpServers": {
     "chrome-devtools": {
@@ -544,7 +722,7 @@ function catalogSummary(ctx: Ctx): { summary: string; hasSkills: boolean } {
 	let skills = 0
 	for (const doc of ctx.data.docs) {
 		if (doc.kind === 'component') components++
-		else if (doc.kind === 'skill') skills++
+		else if (doc.kind === 'skill' && doc.skill !== null) skills++
 	}
 	const parts: string[] = []
 	if (components > 0) parts.push(`${components} component${components === 1 ? '' : 's'}`)
